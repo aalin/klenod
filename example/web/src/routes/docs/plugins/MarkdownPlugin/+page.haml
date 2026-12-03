@@ -56,4 +56,16 @@
     :markdown
       Haml `:markdown` filters use the same Markdown compiler and component map as imported Markdown files. Updating the component map reloads affected Markdown modules and Haml modules that use Markdown filters.
 
+  %DocsSection{ title: "Cache" }
+    :markdown
+      Compiling is most of the cost of loading a Markdown file. Pass `cache_path` to keep the compiled Ruby on disk, so the next process compiles only the files whose text changed.
+
+      ```ruby
+      Klenod::Build::Plugins::MarkdownPlugin.new(
+        cache_path: "tmp/cache/markdown"
+      )
+      ```
+
+      There is one entry per file. It is replaced when the text, the plugin's options, or the installed Klenod or kramdown changes. Frontmatter is read on every run, and Haml `:markdown` filters are not cached.
+
 %title= "MarkdownPlugin"

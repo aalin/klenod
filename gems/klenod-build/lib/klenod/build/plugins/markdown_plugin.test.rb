@@ -269,6 +269,67 @@ class Klenod::Build::Plugins::MarkdownPlugin::Test < Minitest::Test
     end
   end
 
+  def test_cached_markdown_is_not_compiled_again_until_its_text_changes
+    Dir.mktmpdir do |dir|
+      cache_path = File.join(dir, "cache")
+      source_dir = File.join(dir, "src")
+      FileUtils.mkdir_p(source_dir)
+      compiled = []
+      load_post = lambda do |source|
+        File.write(File.join(source_dir, "post.md"), source)
+        component = nil
+        counting_compiles(compiled) do
+          context = context_for(source_dir, cache_path: cache_path)
+          component = context.exports(context.evaluate("post.md"))::Default
+        end
+        [component::Frontmatter, component.new.render]
+      end
+
+      hello = [:h1, "Hello", {id: "hello"}]
+      assert_equal([{title: "First"}, hello], load_post.call("---\ntitle: First\n---\n\n# Hello\n"))
+      assert_equal([{title: "First"}, hello], load_post.call("---\ntitle: First\n---\n\n# Hello\n"))
+      assert_equal(["\n# Hello\n"], compiled)
+
+      # Front matter is not part of the compiled text, so it is read anew.
+      assert_equal([{title: "Second"}, hello], load_post.call("---\ntitle: Second\n---\n\n# Hello\n"))
+      assert_equal(1, compiled.length)
+
+      assert_equal([{title: "Second"}, [:h1, "Goodbye", {id: "goodbye"}]], load_post.call("---\ntitle: Second\n---\n\n# Goodbye\n"))
+      assert_equal(2, compiled.length)
+      assert_equal(1, Dir.children(cache_path).length)
+    end
+  end
+
+  def test_cached_markdown_is_compiled_again_when_the_components_file_appears
+    Dir.mktmpdir do |dir|
+      cache_path = File.join(dir, "cache")
+      source_dir = File.join(dir, "src")
+      FileUtils.mkdir_p(source_dir)
+      File.write(File.join(source_dir, "post.md"), "# Hello\n")
+      render = lambda do
+        context = context_for(source_dir, cache_path: cache_path)
+        context.exports(context.evaluate("post.md"))::Default.new.render
+      end
+
+      assert_equal([:h1, "Hello", {id: "hello"}], render.call)
+
+      File.write(File.join(source_dir, "markdown-components.rb"), "Default = {h1: :h2}.freeze\n")
+      assert_equal([:h2, "Hello", {id: "hello"}], render.call)
+    end
+  end
+
+  def counting_compiles(compiled)
+    compiler = Klenod::Build::Plugins::MarkdownCompiler
+    original = compiler.instance_method(:compile)
+    compiler.define_method(:compile) do |source, **options|
+      compiled << source
+      original.bind_call(self, source, **options)
+    end
+    yield
+  ensure
+    compiler.define_method(:compile, original)
+  end
+
   def with_context(files)
     Dir.mktmpdir do |dir|
       files.each do |path, source|
@@ -281,14 +342,15 @@ class Klenod::Build::Plugins::MarkdownPlugin::Test < Minitest::Test
     end
   end
 
-  def context_for(dir)
+  def context_for(dir, cache_path: nil)
     Klenod::Build::Context.new(
       source_dir: dir,
       plugins: [
         Klenod::Build::Plugins::RubyPlugin.new,
         Klenod::Build::Plugins::MarkdownPlugin.new(
           component_base_class: "#{self.class.name}::FakeFramework::ComponentBase",
-          factory: "#{self.class.name}::FakeFramework::H"
+          factory: "#{self.class.name}::FakeFramework::H",
+          cache_path: cache_path
         ),
         Klenod::Build::Plugins::TextPlugin.new
       ]

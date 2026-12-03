@@ -188,9 +188,12 @@ Configuration:
 ```ruby
 Klenod::Build::Plugins::MarkdownPlugin.new(
   component_base_class: "Example::Component",
-  factory: "Example::H"
+  factory: "Example::H",
+  cache_path: nil
 )
 ```
+
+- `cache_path`: optional directory that keeps the Ruby each `.md` file compiles to, so an unchanged file is not compiled again in the next process. `nil` disables the cache. There is one entry per file, replaced when the file's text, the plugin's options or the installed Klenod or kramdown changes. Frontmatter is read on every run and is not part of the entry. Haml `:markdown` filters are not cached.
 
 Markdown component map convention:
 
