@@ -116,6 +116,33 @@ class Klenod::Build::FilesystemResolver::Test < Minitest::Test
     end
   end
 
+  def test_directories_are_listed_once_until_the_cache_is_cleared
+    Dir.mktmpdir do |dir|
+      FileUtils.mkdir_p("#{dir}/posts")
+      File.write("#{dir}/posts/first.rb", "")
+      resolver = Klenod::Build::FilesystemResolver.new(root: dir, extensions: [".rb"])
+      listings = Hash.new(0)
+      original = Pathname.instance_method(:children)
+      Pathname.define_method(:children) do |*args|
+        listings[to_s] += 1
+        original.bind_call(self, *args)
+      end
+
+      begin
+        3.times { assert_equal("#{dir}/posts/first.rb", resolver.resolve("posts/first").to_s) }
+        assert_equal({File.realpath(dir) => 1, "#{File.realpath(dir)}/posts" => 1}, listings.transform_keys { File.realpath(it) })
+
+        File.write("#{dir}/posts/second.rb", "")
+        assert_raises(Klenod::Build::ResolveError) { resolver.resolve("posts/second") }
+
+        resolver.clear_cache
+        assert_equal("#{dir}/posts/second.rb", resolver.resolve("posts/second").to_s)
+      ensure
+        Pathname.define_method(:children, original)
+      end
+    end
+  end
+
   def test_suggestions_reuse_the_file_listing_until_the_cache_is_cleared
     Dir.mktmpdir do |dir|
       File.write("#{dir}/helper.rb", "")
