@@ -555,17 +555,19 @@ module Klenod
       def module_ids_for_assets(record_or_module_id, recursive:, type: nil)
         return Array(record_or_module_id).map { |module_ref| module_id_for(module_ref) }.uniq unless recursive
 
-        seen = []
+        # A hash, because a page of a large site reaches thousands of modules
+        # and each of them asks whether it was seen.
+        seen = {}
         Array(record_or_module_id).flat_map do |module_ref|
           ordered_module_ids_for_assets(module_id_for(module_ref), seen, type: type)
         end
       end
 
       def ordered_module_ids_for_assets(module_id, seen, type: nil)
-        return [] if seen.include?(module_id)
+        return [] if seen.key?(module_id)
         return [] unless @records.key?(module_id)
 
-        seen << module_id
+        seen[module_id] = true
         record = @records.fetch(module_id)
         dependency_ids =
           record

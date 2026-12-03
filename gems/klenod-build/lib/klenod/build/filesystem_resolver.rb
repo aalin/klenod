@@ -16,13 +16,16 @@ module Klenod
         @extensions = extensions.freeze
         @path_prefix = path_prefix.to_s
         @spelling_index = nil
+        @directory_entries = {}
       end
 
-      # Forget the cached file listing behind did-you-mean suggestions. The
-      # owning resolver clears it whenever files change, so a suggestion never
-      # walks the source tree more than once between file events.
+      # Forget the cached directory listings, and the file listing behind
+      # did-you-mean suggestions. The owning resolver clears them whenever
+      # files change, so neither reads the source tree more than once
+      # between file events.
       def clear_cache
         @spelling_index = nil
+        @directory_entries = {}
       end
 
       def resolve(relative_path)
@@ -101,12 +104,19 @@ module Klenod
         end
       end
 
+      # Kept until the cache is cleared. Every import of a file reads the
+      # directories above it, so a directory of a thousand modules was
+      # listed a thousand times.
       def directory_entries(directory)
-        return [] unless directory.directory?
+        @directory_entries[directory.to_s] ||= read_directory_entries(directory)
+      end
 
-        directory.children.map { it.basename.to_s }
+      def read_directory_entries(directory)
+        return Set.new unless directory.directory?
+
+        directory.children.to_set { it.basename.to_s }
       rescue SystemCallError
-        []
+        Set.new
       end
 
       SpellingIndex = Data.define(:aliases, :checker)
