@@ -14,6 +14,7 @@ require_relative "class_names_runtime"
 require_relative "component_defaults"
 require_relative "data_plugin"
 require_relative "haml_plugin"
+require_relative "markdown_cache"
 require_relative "markdown_compiler"
 
 module Klenod
@@ -58,10 +59,12 @@ module Klenod
 
           def initialize(
             component_base_class: DEFAULT_COMPONENT_BASE_CLASS,
-            factory: DEFAULT_FACTORY
+            factory: DEFAULT_FACTORY,
+            cache_path: nil
           )
             @component_base_class = component_base_class
             @factory = factory
+            @cache = cache_path && MarkdownCache.new(cache_path)
           end
 
           def resolve(dependency, _context)
@@ -76,22 +79,9 @@ module Klenod
             return super unless module_id.extname == ".md"
 
             frontmatter, markdown_source = parse_frontmatter(code, module_id)
-            builder = HamlPlugin::Transformer::RubyBuilder.new(profiler: context.profiler)
             dependency = markdown_components_dependency(module_id, context)
             class_names_dependency = class_names_runtime_dependency(module_id)
-            components_source = components_source_for(dependency)
-            render_source = MarkdownCompiler.new(factory: @factory, components_source: components_source).compile(markdown_source)
-            component_class_name = component_class_name(module_id)
-            class_names_source = "#{builder.import_call(class_names_dependency.id).source}.new({}.freeze)"
-            generated =
-              builder.component_source(
-                component_class_name: component_class_name,
-                component_base_class: @component_base_class,
-                translations_source: "{}.freeze",
-                ruby_source: "",
-                render_source: render_source,
-                styles_source: class_names_source
-              )
+            generated = component_source_for(module_id, markdown_source, dependency, class_names_dependency, context)
             generated = "#{generated}\nDefault.const_set(:Frontmatter, #{frontmatter.inspect}.freeze)\n"
 
             TransformResult.new(
@@ -121,6 +111,34 @@ module Klenod
           end
 
           private
+
+          # The cache entry is named after the file, so each file has one.
+          def component_source_for(module_id, markdown_source, dependency, class_names_dependency, context)
+            inputs = [
+              component_class_name(module_id),
+              components_source_for(dependency),
+              class_names_dependency.id,
+              markdown_source
+            ]
+            return compile_component(*inputs, context) unless @cache
+
+            @cache.fetch(context.absolute_path(module_id).to_s, @factory, @component_base_class, *inputs) do
+              compile_component(*inputs, context)
+            end
+          end
+
+          def compile_component(component_class_name, components_source, class_names_id, markdown_source, context)
+            builder = HamlPlugin::Transformer::RubyBuilder.new(profiler: context.profiler)
+
+            builder.component_source(
+              component_class_name: component_class_name,
+              component_base_class: @component_base_class,
+              translations_source: "{}.freeze",
+              ruby_source: "",
+              render_source: MarkdownCompiler.new(factory: @factory, components_source: components_source).compile(markdown_source),
+              styles_source: "#{builder.import_call(class_names_id).source}.new({}.freeze)"
+            )
+          end
 
           def parse_frontmatter(source, module_id)
             match = source.match(/\A---[ \t]*\r?\n(?<frontmatter>.*?\r?\n)---[ \t]*(?:\r?\n|\z)/m)
