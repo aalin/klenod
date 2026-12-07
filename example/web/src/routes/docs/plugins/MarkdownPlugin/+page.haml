@@ -38,6 +38,16 @@
       Article::Frontmatter.fetch(:title)
       ```
 
+  %DocsSection{ title: "Images" }
+    :markdown
+      In a `.md` file, an image whose path starts with `./` or `../` is imported, relative to the file. It gets the hashed URL of the asset, and the image's `width` and `height`.
+
+      ```markdown
+      ![The module graph](./graph.svg)
+      ```
+
+      Write a `width` or `height` on the image to replace both. Other paths, such as `/logo.png` and `https://example.com/logo.png`, are URLs and are left as they are. So are the paths in raw `<img>` elements and in Haml `:markdown` filters.
+
   %DocsSection{ title: "Component Map" }
     :markdown
       If `/markdown-components.rb` exists, Markdown rendering uses its `Default` hash to map tags to components. This is similar in spirit to MDX component maps, but it stays in Ruby.

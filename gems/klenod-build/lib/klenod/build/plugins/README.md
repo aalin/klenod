@@ -181,6 +181,7 @@ Handles `.md` modules and Haml `:markdown` filters through `kramdown` with the G
 - Parses optional YAML frontmatter and exposes it as `Default::Frontmatter`.
 - Renders Markdown elements as factory calls, not raw HTML strings.
 - Converts raw HTML elements in Markdown into factory calls too.
+- Imports images in `.md` files whose path starts with `./` or `../`, and sets their `src`, `width` and `height`. Other paths, raw `<img>` elements and images in Haml `:markdown` filters are left as they are.
 - Uses `/markdown-components.rb` when present to map Markdown tags to components.
 
 Configuration:

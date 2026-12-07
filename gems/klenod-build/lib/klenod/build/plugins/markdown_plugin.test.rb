@@ -318,6 +318,108 @@ class Klenod::Build::Plugins::MarkdownPlugin::Test < Minitest::Test
     end
   end
 
+  SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"></svg>'
+
+  def test_relative_markdown_images_are_imported
+    with_context(
+      "images/graph.svg" => SVG,
+      "posts/page.md" => "![Graph](../images/graph.svg)\n\n![Again](../images/graph.svg)\n"
+    ) do |context|
+      record = context.evaluate("posts/page.md")
+      first, second = context.exports(record)::Default.new.render
+      image = first.fetch(1).last
+
+      assert_match(/graph\.\h+\.svg\z/, image.fetch(:src))
+      assert_equal({alt: "Graph", width: 40, height: 20}, image.except(:src))
+      assert_equal(image.fetch(:src), second.fetch(1).last.fetch(:src))
+      assert_equal(["../images/graph.svg"], image_specifiers(record))
+    end
+  end
+
+  def test_a_size_in_the_markdown_replaces_the_size_of_the_image
+    with_context("graph.svg" => SVG, "page.md" => "![Graph](./graph.svg){: width=\"10\"}\n") do |context|
+      image = context.exports(context.evaluate("page.md"))::Default.new.render.fetch(1).last
+
+      assert_equal({alt: "Graph", width: "10"}, image.except(:src))
+    end
+  end
+
+  def test_other_markdown_images_keep_their_urls
+    %w[/logo.png logo.png https://example.com/logo.png].each do |url|
+      with_context("page.md" => "![Logo](#{url})\n") do |context|
+        record = context.evaluate("page.md")
+
+        assert_equal([:p, [:img, {src: url, alt: "Logo"}]], context.exports(record)::Default.new.render)
+        assert_empty(image_specifiers(record))
+      end
+    end
+  end
+
+  def test_missing_markdown_image_is_an_error
+    with_context("page.md" => "![Graph](./missing.svg)\n") do |context|
+      error = assert_raises(Klenod::Build::ResolveError) { context.evaluate("page.md") }
+
+      assert_includes(error.message, "./missing.svg")
+    end
+  end
+
+  def test_cached_markdown_still_imports_its_images
+    Dir.mktmpdir do |dir|
+      cache_path = File.join(dir, "cache")
+      source_dir = File.join(dir, "src")
+      FileUtils.mkdir_p(source_dir)
+      File.write(File.join(source_dir, "graph.svg"), SVG)
+      File.write(File.join(source_dir, "page.md"), "![Graph](./graph.svg)\n")
+      compiled = []
+
+      renders =
+        counting_compiles(compiled) do
+          Array.new(2) do
+            context = context_for(source_dir, cache_path: cache_path)
+            context.exports(context.evaluate("page.md"))::Default.new.render
+          end
+        end
+
+      assert_equal(1, compiled.length)
+      assert_equal(40, renders.last.fetch(1).last.fetch(:width))
+      assert_equal(renders.first, renders.last)
+    end
+  end
+
+  def test_runtime_bundle_preserves_markdown_images
+    Dir.mktmpdir do |dir|
+      File.write("#{dir}/graph.svg", SVG)
+      File.write("#{dir}/page.md", "![Graph](./graph.svg)\n")
+      output = "#{dir}/bundle.mpk"
+      context_for(dir).build(entrypoints: ["page.md"], output: output)
+      image = Klenod::Runtime.load_bundle(output).exports("page.md")::Default.new.render.fetch(1).last
+
+      assert_match(/graph\.\h+\.svg\z/, image.fetch(:src))
+      assert_equal(40, image.fetch(:width))
+    end
+  end
+
+  def test_changing_a_markdown_image_updates_its_url
+    Dir.mktmpdir do |dir|
+      File.write("#{dir}/graph.svg", SVG)
+      File.write("#{dir}/page.md", "![Graph](./graph.svg)\n")
+      context = context_for(dir)
+      record = context.evaluate("page.md")
+      before = context.exports(record)::Default.new.render.fetch(1).last
+
+      File.write("#{dir}/graph.svg", SVG.sub("40", "80"))
+      context.invalidate_paths(["#{dir}/graph.svg"])
+      after = context.exports(record)::Default.new.render.fetch(1).last
+
+      refute_equal(before.fetch(:src), after.fetch(:src))
+      assert_equal(80, after.fetch(:width))
+    end
+  end
+
+  def image_specifiers(record)
+    record.dependencies.select { it.kind == :markdown_image }.map(&:specifier)
+  end
+
   def counting_compiles(compiled)
     compiler = Klenod::Build::Plugins::MarkdownCompiler
     original = compiler.instance_method(:compile)
@@ -352,6 +454,7 @@ class Klenod::Build::Plugins::MarkdownPlugin::Test < Minitest::Test
           factory: "#{self.class.name}::FakeFramework::H",
           cache_path: cache_path
         ),
+        Klenod::Build::Plugins::SvgPlugin.new,
         Klenod::Build::Plugins::TextPlugin.new
       ]
     )

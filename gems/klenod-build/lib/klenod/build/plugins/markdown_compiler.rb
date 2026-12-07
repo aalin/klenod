@@ -17,9 +17,16 @@ module Klenod
       class MarkdownCompiler
         TYPOGRAPHIC_TEXT = Kramdown::Converter::Html::TYPOGRAPHIC_SYMS.transform_values { |entities| entities.map(&:char).join }.freeze
 
-        def initialize(factory:, components_source: "{}")
+        # Ruby that an attribute is compiled to, instead of a literal value.
+        RubySource = Data.define(:source)
+
+        # `image_source` is called with the path of each Markdown image. It
+        # returns the Ruby source of the imported image, or nil to leave the
+        # path as it is.
+        def initialize(factory:, components_source: "{}", image_source: nil)
           @factory = factory
           @components_source = components_source
+          @image_source = image_source
         end
 
         def compile(source, interpolate: false)
@@ -90,7 +97,9 @@ module Klenod
             [factory_call(node.type, node.children, attrs: node.attr, parent: node, table_section: table_section)]
           when :td
             [factory_call((table_section == :thead) ? :th : :td, node.children, attrs: node.attr, parent: node, table_section: table_section)]
-          when :img, :hr, :br
+          when :img
+            [factory_call(:img, [], attrs: image_attrs(node), parent: node)]
+          when :hr, :br
             [factory_call(node.type, [], attrs: node.attr, parent: node)]
           when :codespan
             [factory_call(:code, [node], raw_text: node.value, attrs: node.attr, parent: node)]
@@ -126,11 +135,28 @@ module Klenod
 
         def attrs_source(attrs)
           pairs = attrs.map do |name, value|
-            value_source = value.is_a?(String) ? string_source(value) : value.inspect
+            value_source =
+              case value
+              when RubySource then value.source
+              when String then string_source(value)
+              else value.inspect
+              end
             "#{name.to_sym.inspect} => #{value_source}"
           end
 
           "{#{pairs.join(", ")}}"
+        end
+
+        # A size written in the Markdown wins. The image's own size is then
+        # left out entirely, because half of it would distort the image.
+        def image_attrs(node)
+          image = @image_source&.call(node.attr["src"])
+          return node.attr unless image
+
+          attrs = node.attr.merge("src" => RubySource.new("#{image}.src"))
+          return attrs if attrs.key?("width") || attrs.key?("height")
+
+          attrs.merge("width" => RubySource.new("#{image}.width"), "height" => RubySource.new("#{image}.height"))
         end
 
         # Kramdown derives heading IDs from text that still contains
