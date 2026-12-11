@@ -71,6 +71,14 @@ class Klenod::Build::Plugins::HamlPlugin::RubyBuilderTest < Klenod::Build::Plugi
     assert_equal("[\"–\", 7]", source)
   end
 
+  def test_ruby_builder_rewrites_line_constants_relative_to_the_first_line
+    builder = Klenod::Build::Plugins::HamlPlugin::Transformer::RubyBuilder.new
+
+    source = builder.line_rewritten_source("[__LINE__,\n__LINE__]", 7)
+
+    assert_equal("[7,\n8]", source)
+  end
+
   def test_ruby_builder_raises_for_an_unparseable_render_ruby_filter
     builder = Klenod::Build::Plugins::HamlPlugin::Transformer::RubyBuilder.new
 

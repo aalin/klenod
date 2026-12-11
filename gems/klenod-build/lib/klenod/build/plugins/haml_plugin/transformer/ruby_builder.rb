@@ -469,7 +469,7 @@ module Klenod
                 .reverse_each
                 .each_with_object(source.dup) do |((line, column), _type, token, _state), rewritten|
                   offset = line_offsets.fetch(line - 1) + column
-                  rewritten.bytesplice(offset, token.bytesize, line_no.to_s)
+                  rewritten.bytesplice(offset, token.bytesize, (line_no + line - 1).to_s)
                 end
             end
 

@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 require "prism"
-require "ripper"
 
 require "klenod/runtime/source_map"
 require_relative "../markdown_compiler"
@@ -574,41 +573,57 @@ module Klenod
             unless builder.statements(text).node?
               builder.ruby_parse_error(text, line_no: node.line + 1, context: "Could not parse Ruby filter")
             end
-            heredoc_body_lines = ruby_heredoc_body_lines(text)
-            source = +""
-            text.each_line.with_index(node.line + 1) do |line, line_no|
-              source << "\n" unless source.empty?
-              relative_line_no = line_no - node.line
-
-              if heredoc_body_lines.key?(relative_line_no)
-                source << line.chomp
-              else
-                source << builder.source_mark(line_no, nil)
-                source << "\n"
-                source << builder.line_rewritten_source(line.chomp, line_no).chomp
-              end
+            unmarkable_lines = unmarkable_ruby_lines(text)
+            # Keep lines that cannot be marked together with the line before them,
+            # so that a literal is rewritten as a whole and not lexed line by line.
+            chunks = text.each_line.with_index(1).slice_before { |_line, relative_line_no| !unmarkable_lines.key?(relative_line_no) }
+            marked_source = chunks.map do |chunk|
+              line_no = node.line + chunk.first.last
+              "#{builder.source_mark(line_no, nil)}\n#{builder.line_rewritten_source(chunk.map(&:first).join.chomp, line_no).chomp}"
             end
 
-            builder.node_fragment(source, nil)
+            builder.node_fragment(marked_source.join("\n"), nil)
           end
 
-          def ruby_heredoc_body_lines(source)
-            starts = []
+          LITERAL_NODES = [
+            Prism::StringNode,
+            Prism::InterpolatedStringNode,
+            Prism::XStringNode,
+            Prism::InterpolatedXStringNode,
+            Prism::SymbolNode,
+            Prism::InterpolatedSymbolNode,
+            Prism::RegularExpressionNode,
+            Prism::InterpolatedRegularExpressionNode,
+            Prism::MatchLastLineNode,
+            Prism::InterpolatedMatchLastLineNode
+          ].freeze
+
+          # Lines where a source mark placed above would not be a comment: inside a
+          # string-like literal it becomes content, and after a trailing backslash
+          # it ends the continued statement.
+          def unmarkable_ruby_lines(source)
             lines = {}
+            source.each_line.with_index(1) do |line, line_no|
+              lines[line_no + 1] = true if line.chomp.end_with?("\\")
+            end
 
-            ::Ripper.lex(source).each do |(line_no, _column), token, _text, _state|
-              case token
-              when :on_heredoc_beg
-                starts << line_no
-              when :on_heredoc_end
-                start_line = starts.shift
-                next unless start_line
+            nodes = [Prism.parse(source, partial_script: true).value]
+            while (node = nodes.pop)
+              nodes.concat(node.compact_child_nodes)
+              next unless literal_node?(node) && node.opening_loc && node.closing_loc
 
-                ((start_line + 1)..line_no).each { |body_line| lines[body_line] = true }
-              end
+              ((node.opening_loc.start_line + 1)..node.closing_loc.start_line).each { |line_no| lines[line_no] = true }
             end
 
             lines
+          end
+
+          def literal_node?(node)
+            case node
+            when *LITERAL_NODES then true
+            when Prism::ArrayNode then node.opening&.start_with?("%")
+            else false
+            end
           end
 
           def compile_filter_node(node, builder:, markdown_compiler:)

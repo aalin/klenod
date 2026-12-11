@@ -327,7 +327,47 @@ class Klenod::Build::Plugins::HamlPlugin::TransformerTest < Klenod::Build::Plugi
     refute_includes(fragment.source, "SourceMapMark:7")
   end
 
+  {
+    "word arrays" => "%w[\n  one\n  two\n]",
+    "symbol arrays" => "%i[\n  one\n  two\n]",
+    "double-quoted strings" => "\"one\n  \#{[\n    1,\n    2\n  ].sum}\n  two\"",
+    "percent strings" => "%q(one\n  two)",
+    "strings ending at a line start" => "\"one\n\"",
+    "quoted symbols" => ":\"one\n  two\"",
+    "regular expressions" => "/one\n  two/x",
+    "line continuations" => "\"one\" \\\n  \"two\""
+  }.each do |name, literal|
+    define_method(:"test_haml_transformer_preserves_multiline_#{name.tr(" -", "__")}_in_ruby_filters") do
+      source = compile_ruby_filter_source("[\n  #{literal},\n  :last\n]\n")
+
+      assert_equal(eval("[#{literal}, :last]"), eval(source)) # standard:disable Security/Eval, Style/EvalWithLocation
+      last_line = literal.lines.length + 3
+      assert_includes(source, "# SourceMapMark:#{last_line}\n  :last")
+    end
+  end
+
+  def test_haml_transformer_rewrites_variables_in_multiline_ruby_filter_literals
+    builder = Klenod::Build::Plugins::HamlPlugin::Transformer::RubyBuilder.new(variables: {global: "@__props"})
+
+    source = compile_ruby_filter_source("\"one\n  $title \#{$title} \#{\n    $count\n  }\"\n", builder: builder)
+
+    assert_equal(<<~'RUBY'.chomp, source)
+      # SourceMapMark:2
+      "one
+        $title #{(@__props)[:title]} #{
+          (@__props)[:count]
+        }"
+    RUBY
+  end
+
   private
+
+  def compile_ruby_filter_source(ruby, builder: Klenod::Build::Plugins::HamlPlugin::Transformer::RubyBuilder.new)
+    parsed = Klenod::Build::Plugins::HamlPlugin.parse_haml(":ruby\n#{ruby.gsub(/^/, "  ")}")
+    transformer = Klenod::Build::Plugins::HamlPlugin::Transformer.new
+
+    transformer.send(:compile_ruby_filter, parsed.children.fetch(0), builder: builder).source
+  end
 
   def transform_component_children(component_children: :eager)
     Klenod::Build::Plugins::HamlPlugin::Transformer.new.call(
