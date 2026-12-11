@@ -287,8 +287,11 @@ module Klenod
               Fragment.new(source, node)
             end
 
-            def source_mark(line_no, _source)
-              "# #{Runtime::SourceMap::MARK_PREFIX}:#{line_no}"
+            # `following_lines` counts the unmarked lines after the marked one that
+            # were copied line for line, so that each maps to its own source line.
+            def source_mark(line_no, _source, following_lines: 0)
+              mark = "# #{Runtime::SourceMap::MARK_PREFIX}:#{line_no}"
+              following_lines.zero? ? mark : "#{mark}+#{following_lines}"
             end
 
             def marked_expression(mark, expression)

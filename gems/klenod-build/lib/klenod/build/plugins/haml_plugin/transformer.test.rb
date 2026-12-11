@@ -352,7 +352,7 @@ class Klenod::Build::Plugins::HamlPlugin::TransformerTest < Klenod::Build::Plugi
     source = compile_ruby_filter_source("\"one\n  $title \#{$title} \#{\n    $count\n  }\"\n", builder: builder)
 
     assert_equal(<<~'RUBY'.chomp, source)
-      # SourceMapMark:2
+      # SourceMapMark:2+3
       "one
         $title #{(@__props)[:title]} #{
           (@__props)[:count]

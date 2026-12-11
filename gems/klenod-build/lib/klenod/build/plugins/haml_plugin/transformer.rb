@@ -579,7 +579,8 @@ module Klenod
             chunks = text.each_line.with_index(1).slice_before { |_line, relative_line_no| !unmarkable_lines.key?(relative_line_no) }
             marked_source = chunks.map do |chunk|
               line_no = node.line + chunk.first.last
-              "#{builder.source_mark(line_no, nil)}\n#{builder.line_rewritten_source(chunk.map(&:first).join.chomp, line_no).chomp}"
+              mark = builder.source_mark(line_no, nil, following_lines: chunk.length - 1)
+              "#{mark}\n#{builder.line_rewritten_source(chunk.map(&:first).join.chomp, line_no).chomp}"
             end
 
             builder.node_fragment(marked_source.join("\n"), nil)

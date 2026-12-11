@@ -26,8 +26,14 @@ module Klenod
           return new(input, output, marks.freeze) unless output.include?(MARK_PREFIX)
 
           output.each_line.with_index(1) do |line, line_no|
-            if (mark = parse_line_mark(line))
-              marks[line_no] = mark
+            mark, following_lines = parse_line_mark(line)
+            next unless mark
+
+            marks[line_no] = mark
+            # `SourceMapMark:2+3` says that the generated line after the mark is
+            # source line 2 and that the three lines after it are 3, 4, and 5.
+            1.upto(following_lines) do |offset|
+              marks[line_no + 1 + offset] = Mark.new(mark.line + offset)
             end
           end
 
@@ -41,12 +47,20 @@ module Klenod
           index = start + MARK_PREFIX.length
           return nil unless line.getbyte(index) == 58 # :
 
-          index += 1
-          line_start = index
-          index += 1 while (byte = line.getbyte(index)) && byte >= 48 && byte <= 57
-          return nil if index == line_start
+          source_line, index = parse_number(line, index + 1)
+          return nil unless source_line
 
-          Mark.new(line.byteslice(line_start, index - line_start).to_i)
+          following_lines, _index = parse_number(line, index + 1) if line.getbyte(index) == 43 # +
+
+          [Mark.new(source_line), following_lines || 0]
+        end
+
+        def self.parse_number(line, start)
+          index = start
+          index += 1 while (byte = line.getbyte(index)) && byte >= 48 && byte <= 57
+          return nil if index == start
+
+          [line.byteslice(start, index - start).to_i, index]
         end
 
         def find_original_line_no(output_line_no)

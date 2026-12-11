@@ -50,4 +50,23 @@ class Klenod::Runtime::SourceMap::Test < Minitest::Test
     assert_equal(1, source_map.find_original_line_no(4))
     assert_equal(3, source_map.find_original_line_no(9))
   end
+
+  def test_marks_can_cover_following_lines
+    source_map =
+      Klenod::Runtime::SourceMap::SourceMap.parse(
+        "",
+        <<~RUBY
+          # #{Klenod::Runtime::SourceMap::Mark.new(2)}+2
+          value = "a
+            b
+          "
+          generated
+          # #{Klenod::Runtime::SourceMap::Mark.new(7)}
+          value
+          generated
+        RUBY
+      )
+
+    assert_equal([2, 2, 3, 4, 4, 7, 7, 7], (1..8).map { |line| source_map.find_original_line_no(line) })
+  end
 end

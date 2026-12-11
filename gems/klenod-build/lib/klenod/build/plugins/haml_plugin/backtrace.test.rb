@@ -31,6 +31,35 @@ class Klenod::Build::Plugins::HamlPlugin::BacktraceTest < Klenod::Build::Plugins
     end
   end
 
+  {
+    "string" => ["\"one", "  \#{raise \"boom\"}", "\""],
+    "nested_interpolation" => ["\"one \#{[", "  1,", "  raise(\"boom\")", "]}\""],
+    "heredoc" => ["<<~TEXT", "  one", "", "  \#{raise \"boom\"}", "TEXT"]
+  }.each do |name, literal|
+    define_method(:"test_haml_transformer_rewrites_errors_inside_a_multiline_#{name}_to_their_own_line") do
+      Dir.mktmpdir do |dir|
+        FileUtils.mkdir_p("#{dir}/pages")
+        source = [":ruby", "  def broken", *literal.map { |line| line.empty? ? line : "    #{line}" }, "  end", "", "%p= broken", ""].join("\n")
+        File.write("#{dir}/pages/page.haml", source)
+        error_line = source.lines.index { |line| line.include?("boom") } + 1
+
+        plugin =
+          Klenod::Build::Plugins::HamlPlugin.new(
+            factory: "#{self.class.name}::FakeFramework::H"
+          )
+        context = Klenod::Build::Context.new(source_dir: dir, plugins: [plugin])
+        record = context.evaluate("pages/page.haml")
+        mod = context.graph.mods.fetch(record.id)
+        exports = mod.const_get(:Exports)
+
+        error = assert_raises(RuntimeError) { exports::Default.new.render }
+        Klenod::Runtime::BacktraceRewriter.new({"pages/page.haml" => mod}).rewrite_exception(error)
+
+        assert_match(/\A#{Regexp.escape("#{dir}/pages/page.haml")}:#{error_line}:in /, error.backtrace.fetch(0))
+      end
+    end
+  end
+
   def test_haml_transformer_maps_prop_merging_errors_to_the_tag_after_its_children
     Dir.mktmpdir do |dir|
       FileUtils.mkdir_p("#{dir}/pages")

@@ -200,7 +200,7 @@ Companion dependencies:
 - It watches `Component.intl.*.toml` and exposes translations.
 - Companion add/update/remove invalidates the owning Haml module.
 
-Source maps are represented with `SourceMapMark` comments in generated Ruby. Backtrace rewriting maps runtime exceptions back to original Haml source lines. Parse errors should show source context directly.
+Source maps are represented with `SourceMapMark` comments in generated Ruby. A mark such as `SourceMapMark:2+3` also covers the three lines after the marked one, for literals that cannot contain comments. Backtrace rewriting maps runtime exceptions back to original Haml source lines. Parse errors should show source context directly.
 
 Haml semantics:
 

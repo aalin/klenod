@@ -72,6 +72,27 @@ class Klenod::Test::CoverageResult::Test < Minitest::Test
     end
   end
 
+  def test_maps_lines_covered_by_one_mark_to_their_own_source_lines
+    Dir.mktmpdir do |directory|
+      source = ":ruby\n  x = \"\#{[\n    first,\n    second\n  ]}\"\n"
+      path = write(directory, "Card.haml", source)
+      source_map = Klenod::Runtime::SourceMap::SourceMap.parse(
+        source,
+        "# SourceMapMark:2+3\nx = \"\#{[\n  first,\n  second\n]}\"\n"
+      )
+      files = Covered::Files.new
+      files.add(coverage(path, [nil, nil, 1, 2, 0, nil]))
+
+      result = Klenod::Test::CoverageResult.new(
+        files,
+        context: Context.new(Graph.new({module_id("Card.haml") => Mod.new(path, source_map)})),
+        plugin: Klenod::Test::Plugin.new
+      ).each.to_a.fetch(0)
+
+      assert_equal([nil, nil, 1, 2, 0, nil], result.counts)
+    end
+  end
+
   def test_omits_generated_source_without_mapped_executable_lines
     Dir.mktmpdir do |directory|
       source = "%p Hello\n"
