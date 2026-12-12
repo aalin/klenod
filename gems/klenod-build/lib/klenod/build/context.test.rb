@@ -1932,6 +1932,75 @@ class Klenod::Build::Context::Test < Minitest::Test
     end
   end
 
+  # The page has no recorded import of the icons yet, so nothing says that
+  # they should be reloaded first. Their own source is unchanged as well.
+  def test_invalidate_paths_updates_a_module_before_a_new_import_of_it
+    Dir.mktmpdir do |dir|
+      FileUtils.mkdir_p("#{dir}/icons")
+      File.write("#{dir}/icons/right.rb", "")
+      File.write("#{dir}/page.rb", "NAMES = []\n")
+      File.write("#{dir}/zicons.rb", "NAMES = import_glob(\"./icons/*.rb\").keys\n")
+      File.write("#{dir}/entry.rb", "Page = import(\"./page\")\nIcons = import(\"./zicons\")\n")
+
+      context = Klenod::Build::Context.new(source_dir: dir)
+      context.evaluate("entry.rb")
+
+      File.write("#{dir}/page.rb", "Icons = import(\"./zicons\")\nNAMES = Icons::NAMES\n")
+      File.write("#{dir}/icons/left.rb", "")
+      result = context.invalidate_paths(["#{dir}/page.rb", "#{dir}/icons/left.rb"])
+
+      assert_empty(result.errors)
+      assert_equal(["app:/entry.rb"], result.reevaluated_module_ids.map(&:to_s))
+      assert_equal(["./icons/left.rb", "./icons/right.rb"], context.exports("page.rb")::NAMES.sort)
+      assert_same(context.exports("zicons.rb"), context.exports("page.rb")::Icons)
+    end
+  end
+
+  def test_invalidate_paths_updates_a_module_before_a_new_module_imports_it
+    Dir.mktmpdir do |dir|
+      FileUtils.mkdir_p("#{dir}/icons")
+      File.write("#{dir}/icons/right.rb", "")
+      File.write("#{dir}/page.rb", "NAMES = []\n")
+      File.write("#{dir}/zicons.rb", "NAMES = import_glob(\"./icons/*.rb\").keys\n")
+      File.write("#{dir}/entry.rb", "Page = import(\"./page\")\nIcons = import(\"./zicons\")\n")
+
+      context = Klenod::Build::Context.new(source_dir: dir)
+      context.evaluate("entry.rb")
+
+      File.write("#{dir}/button.rb", "Icons = import(\"./zicons\")\nNAMES = Icons::NAMES\n")
+      File.write("#{dir}/page.rb", "Button = import(\"./button\")\nNAMES = Button::NAMES\n")
+      File.write("#{dir}/icons/left.rb", "")
+      result = context.invalidate_paths(["#{dir}/page.rb", "#{dir}/button.rb", "#{dir}/icons/left.rb"])
+
+      assert_empty(result.errors)
+      assert_equal(["./icons/left.rb", "./icons/right.rb"], context.exports("page.rb")::NAMES.sort)
+    end
+  end
+
+  def test_invalidate_paths_recovers_a_new_import_that_failed_to_update
+    Dir.mktmpdir do |dir|
+      FileUtils.mkdir_p("#{dir}/icons")
+      File.write("#{dir}/icons/right.rb", "")
+      File.write("#{dir}/page.rb", "NAMES = []\n")
+      File.write("#{dir}/zicons.rb", "NAMES = import_glob(\"./icons/*.rb\").keys\n")
+      File.write("#{dir}/entry.rb", "Page = import(\"./page\")\nIcons = import(\"./zicons\")\n")
+
+      context = Klenod::Build::Context.new(source_dir: dir)
+      context.evaluate("entry.rb")
+
+      File.write("#{dir}/page.rb", "Icons = import(\"./zicons\")\nNAMES = Icons::NAMES\n")
+      File.write("#{dir}/icons/left.rb", "VALUE = (\n")
+      result = context.invalidate_paths(["#{dir}/page.rb", "#{dir}/icons/left.rb"])
+      refute_empty(result.errors)
+
+      File.write("#{dir}/icons/left.rb", "")
+      result = context.invalidate_paths(["#{dir}/icons/left.rb"])
+
+      assert_empty(result.errors)
+      assert_equal(["./icons/left.rb", "./icons/right.rb"], context.exports("page.rb")::NAMES.sort)
+    end
+  end
+
   def test_invalidate_paths_removes_deleted_module_and_reports_dependent_error
     Dir.mktmpdir do |dir|
       dep_path = "#{dir}/dep.rb"

@@ -35,33 +35,40 @@ module Klenod
 
           # One pass, dependencies first, so every module is evaluated against
           # the current version of what it imports. A module can both have
-          # changed itself and depend on another one that did.
-          in_dependency_order((reload_module_ids + affected_dependents).uniq - removed_module_ids).each do |module_id|
-            if reload_module_ids.include?(module_id)
-              if evaluated_module_ids.include?(module_id)
-                graph.load_module(module_id, force: true)
+          # changed itself and depend on another one that did. The order comes
+          # from the recorded imports, so a module that gained one can load an
+          # outdated module ahead of its turn. That one is then done already.
+          pending_module_ids = (reload_module_ids + affected_dependents).uniq - removed_module_ids
+          graph.with_outdated(pending_module_ids) do
+            in_dependency_order(pending_module_ids).each do |module_id|
+              if updated?(module_id, evaluated_module_ids)
+                (reload_module_ids.include?(module_id) ? reloaded_module_ids : reevaluated_module_ids) << module_id
+              elsif reload_module_ids.include?(module_id)
+                if evaluated_module_ids.include?(module_id)
+                  graph.load_module(module_id, force: true)
+                else
+                  graph.collect_module(module_id, force: true)
+                end
+                reloaded_module_ids << module_id
+              elsif depends_on_any?(module_id, unavailable_module_ids)
+                mods.delete(module_id)
+                unavailable_module_ids << module_id
+              elsif evaluated_module_ids.include?(module_id)
+                graph.load_module(module_id, reevaluate: true)
+                reevaluated_module_ids << module_id
               else
                 graph.collect_module(module_id, force: true)
               end
-              reloaded_module_ids << module_id
-            elsif depends_on_any?(module_id, unavailable_module_ids)
-              mods.delete(module_id)
-              unavailable_module_ids << module_id
-            elsif evaluated_module_ids.include?(module_id)
-              graph.load_module(module_id, reevaluate: true)
-              reevaluated_module_ids << module_id
-            else
-              graph.collect_module(module_id, force: true)
+            rescue StandardError, ScriptError => e
+              # ScriptError too: a syntax error in a module is not a
+              # StandardError, and letting it escape here kills the watcher
+              # thread rather than reporting the module that failed.
+              if reload_module_ids.include?(module_id)
+                mark_module_failed(module_id, e)
+                unavailable_module_ids << module_id
+              end
+              record_error(errors, module_id, e)
             end
-          rescue StandardError, ScriptError => e
-            # ScriptError too: a syntax error in a module is not a
-            # StandardError, and letting it escape here kills the watcher
-            # thread rather than reporting the module that failed.
-            if reload_module_ids.include?(module_id)
-              mark_module_failed(module_id, e)
-              unavailable_module_ids << module_id
-            end
-            record_error(errors, module_id, e)
           end
 
           # Checked last, since an importer is reloaded after its dependencies.
@@ -205,6 +212,12 @@ module Klenod
 
           module_ids.each(&visit)
           ordered
+        end
+
+        # Collecting a module drops its evaluated version, so a module that had
+        # one still needs to be evaluated.
+        def updated?(module_id, evaluated_module_ids)
+          !graph.outdated?(module_id) && (mods.key?(module_id) || !evaluated_module_ids.include?(module_id))
         end
 
         def depends_on_any?(module_id, module_ids)

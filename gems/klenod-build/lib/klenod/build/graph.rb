@@ -94,6 +94,7 @@ module Klenod
         @loading_tasks = {}
         @source_overrides = {}
         @dependents = {}
+        @outdated_module_ids = Set.new
       end
 
       # Analysis mode collects the graph for tooling such as the language
@@ -249,13 +250,28 @@ module Klenod
         previous = @records[module_id]
         previous&.resolved_dependencies&.each { |dependency| @dependents[dependency.module_id]&.delete(module_id) }
         record.resolved_dependencies.each { |dependency| (@dependents[dependency.module_id] ||= Set.new) << module_id }
+        @outdated_module_ids.delete(module_id)
         @records[module_id] = record
       end
 
       def remove_record(module_id)
+        @outdated_module_ids.delete(module_id)
         record = @records.delete(module_id)
         record&.resolved_dependencies&.each { |dependency| @dependents[dependency.module_id]&.delete(module_id) }
         record
+      end
+
+      # During the block, importing one of these modules loads it again even
+      # if its own source is unchanged, until it has a new record.
+      def with_outdated(module_ids)
+        @outdated_module_ids.merge(module_ids)
+        yield
+      ensure
+        @outdated_module_ids.clear
+      end
+
+      def outdated?(module_id)
+        @outdated_module_ids.include?(module_id)
       end
 
       # Collect everything reachable from a collected module through eager
@@ -363,7 +379,7 @@ module Klenod
           source_hash = loaded_source.source_hash || Hashing.hexdigest(source)
           cached = @records[module_id]
 
-          if cached&.source_hash == source_hash && !force && !reevaluate
+          if cached&.source_hash == source_hash && !force && !reevaluate && !outdated?(module_id)
             raise_failed_module!(cached)
             @profiler.count(:load_module_cache_hit)
             evaluate_module(module_id) unless @mods.key?(module_id)
@@ -433,7 +449,7 @@ module Klenod
           source_hash = loaded_source.source_hash || Hashing.hexdigest(source)
           cached = @records[module_id]
 
-          if cached&.source_hash == source_hash && !force
+          if cached&.source_hash == source_hash && !force && !outdated?(module_id)
             raise_failed_module!(cached)
             @profiler.count(:collect_module_cache_hit)
             return cached
