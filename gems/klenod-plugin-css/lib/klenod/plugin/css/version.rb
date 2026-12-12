@@ -4,7 +4,7 @@ module Klenod
   module Build
     module Plugins
       module CSSPlugin
-        VERSION = "0.0.36"
+        VERSION = "0.0.37"
       end
     end
   end
