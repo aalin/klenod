@@ -520,6 +520,59 @@ class Klenod::Build::Plugins::RouterPlugin::Test < Minitest::Test
     end
   end
 
+  def test_virtual_router_prefers_the_most_specific_page_in_a_parallel_slot
+    Dir.mktmpdir do |dir|
+      write_route_page(dir, "a/[[...path]]", :main)
+      write_route_page(dir, "a/@side/x", :static)
+      write_route_page(dir, "a/@side/[name]", :dynamic)
+      write_route_page(dir, "a/@side/[[...path]]", :catch_all)
+
+      router = router_for(dir, mode: :development)
+      slot_for = ->(path) { router.match(path).slots.fetch(:side) }
+
+      assert_equal(:static, slot_for.call("/a/x").page::NAME)
+      assert_equal(:dynamic, slot_for.call("/a/y").page::NAME)
+      assert_equal({name: "y"}, slot_for.call("/a/y").params)
+      assert_equal(:catch_all, slot_for.call("/a").page::NAME)
+      assert_equal({path: ["x", "y"]}, slot_for.call("/a/x/y").params)
+    end
+  end
+
+  def test_virtual_router_matches_dynamic_parallel_slots_beside_static_primary_routes
+    Dir.mktmpdir do |dir|
+      write_route_page(dir, "a", :main)
+      write_route_page(dir, "a/x", :main_x)
+      write_route_page(dir, "a/@all/[[...path]]", :all)
+      write_route_page(dir, "a/@one/[name]", :one)
+
+      router = router_for(dir, mode: :development)
+      index = router.match("/a")
+      nested = router.match("/a/x")
+
+      assert_equal(:main, index.page::NAME)
+      assert_equal([:all], index.slots.keys)
+      assert_equal(:main_x, nested.page::NAME)
+      assert_equal([:all, :one], nested.slots.keys.sort)
+      assert_equal({path: ["x"]}, nested.slots.fetch(:all).params)
+      assert_equal({name: "x"}, nested.slots.fetch(:one).params)
+    end
+  end
+
+  def test_virtual_router_prefers_parallel_slots_owned_by_a_layout_of_the_primary_route
+    Dir.mktmpdir do |dir|
+      write_route_page(dir, "photo/[id]", :photo)
+      write_route_page(dir, "photo/@modal/[id]", :owned)
+      write_route_page(dir, "feed/@modal/(...)photo/[id]", :intercepted)
+      File.write("#{dir}/pages/photo/+layout.rb", "NAME = :photo_layout\n")
+      File.write("#{dir}/pages/feed/+layout.rb", "NAME = :feed_layout\n")
+
+      modal = router_for(dir, mode: :development).match("/photo/1").slots.fetch(:modal)
+
+      assert_equal(:owned, modal.page::NAME)
+      assert_equal("pages/photo/+layout.rb", modal.layout_module_id)
+    end
+  end
+
   def test_virtual_router_does_not_match_slot_only_url_without_primary_route
     Dir.mktmpdir do |dir|
       FileUtils.mkdir_p("#{dir}/pages/dashboard/@modal/settings")
@@ -940,6 +993,12 @@ class Klenod::Build::Plugins::RouterPlugin::Test < Minitest::Test
   end
 
   private
+
+  def write_route_page(dir, route_dir, name)
+    path = "#{dir}/pages/#{route_dir}"
+    FileUtils.mkdir_p(path)
+    File.write("#{path}/+page.rb", "NAME = #{name.inspect}\n")
+  end
 
   def router_context(dir, mode:, plugin: nil)
     Klenod::Build::Context.new(

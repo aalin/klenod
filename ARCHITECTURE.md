@@ -262,6 +262,8 @@ Generated router matches expose:
 - `match.params`
 - `match.route`
 
+A slot page matches the request path on its own, beside the primary route. When several pages in a slot match, the most specific one wins, and a slot owned by one of the primary route's layouts wins over a same-named slot elsewhere. A slot never makes a route without a primary page.
+
 Request paths are split on `/` before each segment is percent-decoded, so an encoded slash stays inside its param. Params are not otherwise normalized: `.` and `..` arrive as ordinary segments. Malformed escapes raise `Router::MalformedPathError`; the example server turns that into a 400 response.
 
 A directory can contain both a page and `+route.rb`. The router exposes both; the framework decides which one to use for a request.

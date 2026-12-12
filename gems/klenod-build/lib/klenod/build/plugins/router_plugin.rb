@@ -637,23 +637,6 @@ module Klenod
                   cursor == parts.length
                 end
 
-                def self.route_prefix_matches?(route, parts)
-                  cursor = 0
-                  route.match_parts.each do |match_part|
-                    case match_part[0]
-                    when :static
-                      return false unless parts[cursor] == match_part[1]
-                      cursor += 1
-                    when :dynamic
-                      return false unless parts[cursor]
-                      cursor += 1
-                    when :catch_all, :optional_catch_all
-                      cursor = parts.length
-                    end
-                  end
-                  true
-                end
-
                 def self.special_match(views, path)
                   parts = request_parts(path)
                   view = special_view_for(views, parts)
@@ -710,12 +693,16 @@ module Klenod
                   MAIN_ROUTES.find { |candidate| route_matches?(candidate, parts) }
                 end
 
+                # SLOT_ROUTES is ordered by specificity, so the first match for a
+                # slot name wins, like it does for main routes. Slots owned by a
+                # layout of the main route go before same-named slots elsewhere.
                 def self.slot_matches_for(main_route, parts)
-                  SLOT_ROUTES.each_with_object({}) do |route, slots|
-                    next unless route_matches?(route, parts)
-                    next unless route_prefix_matches?(main_route, normalize_path(route.path))
+                  owned, other = SLOT_ROUTES
+                    .select { |route| route_matches?(route, parts) }
+                    .partition { |route| main_route.layout_module_ids.include?(route.slot_layout_module_id) }
 
-                    slots[slot_name_for(route)] = SlotMatch.new(route, params_for(route, parts), route.slot_layout_module_id)
+                  [*owned, *other].each_with_object({}) do |route, slots|
+                    slots[slot_name_for(route)] ||= SlotMatch.new(route, params_for(route, parts), route.slot_layout_module_id)
                   end
                 end
 
