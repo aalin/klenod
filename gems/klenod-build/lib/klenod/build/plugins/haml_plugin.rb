@@ -64,6 +64,7 @@ module Klenod
             component_base_class: DEFAULT_COMPONENT_BASE_CLASS,
             factory: DEFAULT_FACTORY,
             component_children: DEFAULT_COMPONENT_CHILDREN,
+            refinements: [],
             variables: nil,
             event_handler: nil,
             i18n: nil,
@@ -72,6 +73,7 @@ module Klenod
             @component_base_class = component_base_class
             @factory = factory
             @component_children = validate_component_children(component_children)
+            @refinements = validate_refinements(refinements)
             @variables = validate_variables(variables)
             @event_handler = event_handler
             @i18n_class, @i18n_constant = validate_i18n_options(i18n)
@@ -205,6 +207,7 @@ module Klenod
                 component_base_class: @component_base_class,
                 factory: @factory,
                 component_children: @component_children,
+                refinements: @refinements,
                 styles_source: styles_source,
                 translations_source: translations_source,
                 i18n_source: i18n_source_for(builder),
@@ -285,6 +288,18 @@ module Klenod
             return value if COMPONENT_CHILDREN_MODES.include?(value)
 
             raise ArgumentError, "component_children must be one of: #{COMPONENT_CHILDREN_MODES.join(", ")}"
+          end
+
+          def validate_refinements(refinements)
+            raise ArgumentError, "refinements must be an Array of Ruby constant path strings" unless refinements.is_a?(Array)
+
+            refinements.map.with_index do |path, index|
+              unless path.is_a?(String) && Transformer::VALID_CONST_PATH.match?(path.delete_prefix("::"))
+                raise ArgumentError, "refinements[#{index}] must be a Ruby constant path string"
+              end
+
+              path.dup.freeze
+            end.freeze
           end
 
           def validate_variables(variables)

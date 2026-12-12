@@ -104,6 +104,7 @@ Klenod::Build::Plugins::HamlPlugin.new(
   component_base_class: "Example::Component",
   factory: "Example::H",
   component_children: :lazy,
+  refinements: %w[Example::TextRefinements],
   variables: {
     global: "@__props",
     class: "Example::Context.current",
@@ -123,6 +124,7 @@ Klenod::Build::Plugins::HamlPlugin.new(
 - `variables`: optional receiver expressions for app-style global, class, and instance variables in Haml Ruby code. For example, `global: "@__props"` compiles `$title` to `(@__props)[:title]` and `$*` to `@__props`, while `instance: "@__state"` makes `@count` read and assign `(@__state)[:count]`. Use `**$*` to forward all global props; no separate splat option is needed. Built-in Ruby globals, underscore-prefixed framework variables, and variable names in symbols such as `:@count` are left untouched.
 - Bare method names in parenthesized event attributes are preserved as symbols, so `(on-change=handle_change)` passes `on_change: :handle_change` without calling the method during rendering. Set `event_handler` to a framework constant path to compile those references through its `callback(component, method_name)` method instead.
 - `i18n`: optional translation helper configuration. `class` is the helper's Ruby constant path. `constant` names the generated component constant and defaults to `I18n`.
+- `refinements`: ordered array of Ruby constant-path strings, defaulting to `[]`. Each path is passed to `using` inside the generated class before its Ruby code and render method. Load these modules before evaluating components in development or from a production bundle; the plugin does not require or import them. Undefined constants raise `NameError` at evaluation time.
 - `cache_static_subtrees`: optional experimental optimization. When enabled, fully static Haml tag subtrees are compiled once into frozen constants and reused across renders. Defaults to `false`.
 
 `:markdown` filters use `MarkdownPlugin`'s source-root component map convention when `markdown-components.rb` exists.

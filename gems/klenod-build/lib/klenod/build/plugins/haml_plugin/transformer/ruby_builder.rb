@@ -69,7 +69,8 @@ module Klenod
               styles_source:,
               haml_helper_source: nil,
               static_constants: [],
-              i18n_source: nil
+              i18n_source: nil,
+              refinements: []
             )
               component_class_name = expression_fragment(component_class_name)
               component_base_class = expression_fragment(component_base_class)
@@ -96,6 +97,7 @@ module Klenod
                   i18n_source: i18n_source,
                   ruby_source: ruby_source,
                   render_source: render_source,
+                  refinements: refinements,
                   static_constants: static_constants
                 )
               footer = [
@@ -115,10 +117,12 @@ module Klenod
               ruby_source:,
               render_source:,
               static_constants: [],
-              i18n_source: nil
+              i18n_source: nil,
+              refinements: []
             )
               body_fragments =
                 [
+                  *refinements.map { |path| call(receiver: nil, name: "using", arguments: [path]) },
                   method_definition("module_path", target: "self", body: file_expression),
                   constant_assignment("Self", "self"),
                   constant_assignment("Translations", translations_source),

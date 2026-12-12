@@ -3,6 +3,26 @@
 require_relative "test_support"
 
 class Klenod::Build::Plugins::HamlPlugin::EvaluationTest < Klenod::Build::Plugins::HamlPlugin::TestSupport
+  module FirstRefinement
+    refine String do
+      def haml_label
+        "first: #{self}"
+      end
+
+      def haml_title
+        upcase
+      end
+    end
+  end
+
+  module SecondRefinement
+    refine String do
+      def haml_label
+        "second: #{self}"
+      end
+    end
+  end
+
   def test_haml_generates_configured_component_class
     Dir.mktmpdir do |dir|
       FileUtils.mkdir_p("#{dir}/pages")
@@ -21,6 +41,70 @@ class Klenod::Build::Plugins::HamlPlugin::EvaluationTest < Klenod::Build::Plugin
       assert_equal([:h1, "Hello"], exports::Default.new.render)
       assert_equal(exports::Default::ClassNames, exports::ClassNames)
       assert_equal(exports::Default::Translations, exports::Translations)
+    end
+  end
+
+  def test_haml_activates_refinements_in_order_in_development_and_bundles
+    first_path = "#{self.class.name}::FirstRefinement"
+    second_path = "::#{self.class.name}::SecondRefinement"
+    refinements = [first_path, second_path]
+    plugin = haml_plugin(refinements: refinements)
+    first_path.replace("MissingRefinement")
+    refinements.clear
+
+    entry = "pages/page.haml"
+    evaluate_haml(
+      {
+        entry => <<~HAML
+          :ruby
+            Title = "hello".haml_title
+
+            def label
+              Title.haml_label
+            end
+
+          %h1= label
+          %p= "world".haml_label
+        HAML
+      },
+      plugin: plugin
+    ) do |dir, context, record, exports|
+      using_lines = record.transformed_source.lines.map(&:strip).grep(/\Ausing\(/)
+      assert_equal(["using(#{self.class.name}::FirstRefinement)", "using(#{second_path})"], using_lines)
+      expected = [[:h1, "second: HELLO"], [:p, "second: world"]]
+      assert_equal(expected, exports::Default.new.render)
+
+      output = File.join(dir, "bundle.mpk")
+      context.build(entrypoints: [entry], output: output)
+      assert_equal(expected, Klenod::Runtime.load_bundle(output).exports(entry)::Default.new.render)
+    end
+
+    evaluate_haml({entry => "= 'world'.haml_label\n"}) do |_dir, _context, _record, exports|
+      error = assert_raises(NoMethodError) { exports::Default.new.render }
+      assert_equal(:haml_label, error.name)
+    end
+  end
+
+  def test_haml_resolves_refinements_only_at_evaluation
+    plugin = haml_plugin(refinements: ["::KlenodMissingHamlRefinement"])
+    entry = "pages/page.haml"
+    with_haml_context({entry => "%h1 Hello\n"}, plugin: plugin) do |dir, context|
+      output = File.join(dir, "bundle.mpk")
+      context.build(entrypoints: [entry], output: output)
+
+      error = assert_raises(NameError) { Klenod::Runtime.load_bundle(output).exports(entry) }
+      assert_equal(:KlenodMissingHamlRefinement, error.name)
+    end
+  end
+
+  def test_haml_refinements_preserve_render_error_locations
+    plugin = haml_plugin(refinements: ["#{self.class.name}::FirstRefinement"])
+    entry = "pages/page.haml"
+    evaluate_haml({entry => "%h1 Hello\n= raise 'boom'\n"}, plugin: plugin) do |dir, context, record, exports|
+      error = assert_raises(RuntimeError) { exports::Default.new.render }
+      Klenod::Runtime::BacktraceRewriter.new({entry => context.graph.mods.fetch(record.id)}).rewrite_exception(error)
+
+      assert_match(/\A#{Regexp.escape(File.join(dir, entry))}:2:in /, error.backtrace.fetch(0))
     end
   end
 

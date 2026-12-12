@@ -13,12 +13,14 @@ class Klenod::Build::Plugins::HamlPlugin::TransformerTest < Klenod::Build::Plugi
         component_base_class: "Object",
         factory: "#{self.class.name}::FakeFramework::H",
         styles_source: "{}.freeze",
-        translations_source: "{}.freeze"
+        translations_source: "{}.freeze",
+        refinements: %w[FooModule ::BarModule]
       )
 
     assert_kind_of(Klenod::Build::Plugins::HamlPlugin::Transformer::RubyBuilder::Fragment, result.ast)
     assert(Prism.parse_success?(result.ast.source))
     assert_equal(result.code, result.ast.source)
+    assert_includes(result.code, "class Page < Object\n  using(FooModule)\n  using(::BarModule)\n")
   end
 
   def test_haml_transformer_compiles_template_to_fragments

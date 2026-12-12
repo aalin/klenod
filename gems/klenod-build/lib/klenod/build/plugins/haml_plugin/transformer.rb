@@ -39,6 +39,7 @@ module Klenod
             styles_source:,
             translations_source:,
             component_children: :eager,
+            refinements: [],
             i18n_source: nil,
             styleable: false,
             profiler: nil,
@@ -103,6 +104,7 @@ module Klenod
                     styles_source: styles_source,
                     haml_helper_source: haml_helper_source,
                     i18n_source: i18n_source,
+                    refinements: refinements,
                     static_constants: template.static_constants
                   )
                 end
@@ -116,6 +118,7 @@ module Klenod
                   styles_source: styles_source,
                   haml_helper_source: haml_helper_source,
                   i18n_source: i18n_source,
+                  refinements: refinements,
                   static_constants: template.static_constants
                 )
               end

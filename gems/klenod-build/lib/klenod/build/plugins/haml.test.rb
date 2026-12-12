@@ -35,6 +35,14 @@ module Klenod
           assert_equal("component_children must be one of: eager, lazy", error.message)
         end
 
+        def test_haml_plugin_validates_refinements_configuration
+          assert_raises(ArgumentError) { HamlPlugin.new(refinements: "FooModule") }
+          assert_raises(ArgumentError) { HamlPlugin.new(refinements: [:FooModule]) }
+          error = assert_raises(ArgumentError) { HamlPlugin.new(refinements: ["FooModule", "BarModule.new"]) }
+
+          assert_equal("refinements[1] must be a Ruby constant path string", error.message)
+        end
+
         def test_haml_plugin_validates_variable_configuration
           assert_raises(ArgumentError) { HamlPlugin.new(variables: "@__props") }
           assert_raises(ArgumentError) { HamlPlugin.new(variables: {property: "@__props"}) }
