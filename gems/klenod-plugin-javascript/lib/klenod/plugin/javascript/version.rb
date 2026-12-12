@@ -4,7 +4,7 @@ module Klenod
   module Build
     module Plugins
       module JavaScriptPlugin
-        VERSION = "0.0.35"
+        VERSION = "0.0.36"
       end
     end
   end
