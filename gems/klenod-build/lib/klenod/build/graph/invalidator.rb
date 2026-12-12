@@ -29,50 +29,50 @@ module Klenod
             mods.delete(module_id)
           end
 
-          failed_reload_ids = []
-          reloaded_module_ids =
-            reload_module_ids.filter_map do |module_id|
-              if orphaned_failure?(module_id, imported_module_ids)
-                graph.remove_record(module_id)
-                mods.delete(module_id)
-                next
-              end
+          reloaded_module_ids = []
+          reevaluated_module_ids = []
+          unavailable_module_ids = Set.new
 
+          # One pass, dependencies first, so every module is evaluated against
+          # the current version of what it imports. A module can both have
+          # changed itself and depend on another one that did.
+          in_dependency_order((reload_module_ids + affected_dependents).uniq - removed_module_ids).each do |module_id|
+            if reload_module_ids.include?(module_id)
               if evaluated_module_ids.include?(module_id)
                 graph.load_module(module_id, force: true)
               else
                 graph.collect_module(module_id, force: true)
               end
-              module_id
-            rescue StandardError, ScriptError => e
-              # ScriptError too: a syntax error in a module is not a
-              # StandardError, and letting it escape here kills the watcher
-              # thread rather than reporting the module that failed.
+              reloaded_module_ids << module_id
+            elsif depends_on_any?(module_id, unavailable_module_ids)
+              mods.delete(module_id)
+              unavailable_module_ids << module_id
+            elsif evaluated_module_ids.include?(module_id)
+              graph.load_module(module_id, reevaluate: true)
+              reevaluated_module_ids << module_id
+            else
+              graph.collect_module(module_id, force: true)
+            end
+          rescue StandardError, ScriptError => e
+            # ScriptError too: a syntax error in a module is not a
+            # StandardError, and letting it escape here kills the watcher
+            # thread rather than reporting the module that failed.
+            if reload_module_ids.include?(module_id)
               mark_module_failed(module_id, e)
-              failed_reload_ids << module_id
-              record_error(errors, module_id, e)
-              nil
+              unavailable_module_ids << module_id
             end
-          blocked_dependent_ids = dependent_closure(failed_reload_ids)
-          blocked_dependent_ids.each { |module_id| mods.delete(module_id) }
+            record_error(errors, module_id, e)
+          end
 
-          reevaluated_module_ids =
-            affected_dependents.filter_map do |module_id|
-              next if removed_module_ids.include?(module_id)
-              next if reload_module_ids.include?(module_id)
-              next if blocked_dependent_ids.include?(module_id)
+          # Checked last, since an importer is reloaded after its dependencies.
+          failed_retry_ids.each do |module_id|
+            next unless orphaned_failure?(module_id, imported_module_ids)
 
-              if evaluated_module_ids.include?(module_id)
-                graph.load_module(module_id, reevaluate: true)
-                module_id
-              else
-                graph.collect_module(module_id, force: true)
-                nil
-              end
-            rescue StandardError, ScriptError => e
-              record_error(errors, module_id, e)
-              nil
-            end
+            error = records.fetch(module_id).metadata[:error]
+            errors.reject! { |(_id, recorded)| recorded.equal?(error) }
+            graph.remove_record(module_id)
+            mods.delete(module_id)
+          end
           asset_updates = diff_assets(previous_assets, graph.assets)
           asset_changes = asset_changes_for(asset_updates)
 
@@ -187,6 +187,30 @@ module Klenod
           end
 
           seen.to_a
+        end
+
+        # Depth first, dependencies before their dependents. Modules that don't
+        # depend on each other keep their order, and a cycle is entered once.
+        # Following only the given modules is enough: anything between two of
+        # them depends on the first, so it is affected and given as well.
+        def in_dependency_order(module_ids)
+          pending = module_ids.to_set
+          ordered = []
+          visit = lambda do |module_id|
+            next unless pending.delete?(module_id)
+
+            records[module_id]&.resolved_dependencies&.each { |dependency| visit.call(dependency.module_id) }
+            ordered << module_id
+          end
+
+          module_ids.each(&visit)
+          ordered
+        end
+
+        def depends_on_any?(module_id, module_ids)
+          return false if module_ids.empty?
+
+          records[module_id]&.resolved_dependencies&.any? { |dependency| module_ids.include?(dependency.module_id) }
         end
 
         def direct_dependents(module_id)

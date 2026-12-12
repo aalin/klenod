@@ -1872,6 +1872,66 @@ class Klenod::Build::Context::Test < Minitest::Test
     end
   end
 
+  # A companion leaves the source of its module unchanged, so the importer
+  # cannot tell that the module it loaded is out of date.
+  def test_invalidate_paths_updates_an_importer_that_changed_with_a_companion
+    Dir.mktmpdir do |dir|
+      page_path = "#{dir}/page.haml"
+      translations_path = "#{dir}/Card.intl.en.toml"
+      File.write(page_path, ":ruby\n  Card = import(\"./Card\")\n  TITLE = Card::Translations.dig(\"en\", \"title\")\n%p 1\n")
+      File.write("#{dir}/Card.haml", "%p card\n")
+      File.write(translations_path, "title = \"One\"\n")
+
+      context = Klenod::Build::Context.new(source_dir: dir)
+      context.evaluate("page.haml")
+
+      [[page_path, translations_path], [translations_path, page_path]].each_with_index do |paths, index|
+        File.write(page_path, "#{File.read(page_path)}%p again\n")
+        File.write(translations_path, "title = \"Change #{index}\"\n")
+        result = context.invalidate_paths(paths)
+
+        assert_empty(result.errors)
+        assert_equal(["app:/Card.haml", "app:/page.haml"], result.reloaded_module_ids.map(&:to_s))
+        assert_equal("Change #{index}", context.exports("page.haml")::Default::TITLE)
+      end
+    end
+  end
+
+  def test_invalidate_paths_updates_a_changed_importer_through_an_unchanged_module
+    Dir.mktmpdir do |dir|
+      File.write("#{dir}/page.rb", "Middle = import(\"./middle\")\nVALUE = Middle::VALUE\n")
+      File.write("#{dir}/middle.rb", "Dep = import(\"./dep\")\nVALUE = Dep::VALUE\n")
+      File.write("#{dir}/dep.rb", "VALUE = 1\n")
+
+      context = Klenod::Build::Context.new(source_dir: dir)
+      context.evaluate("page.rb")
+
+      File.write("#{dir}/page.rb", "Middle = import(\"./middle\")\nVALUE = Middle::VALUE * 10\n")
+      File.write("#{dir}/dep.rb", "VALUE = 2\n")
+      result = context.invalidate_paths(["#{dir}/page.rb", "#{dir}/dep.rb"])
+
+      assert_empty(result.errors)
+      assert_equal(["app:/middle.rb"], result.reevaluated_module_ids.map(&:to_s))
+      assert_equal(20, context.exports("page.rb")::VALUE)
+    end
+  end
+
+  def test_invalidate_paths_reevaluates_dependents_after_everything_they_import
+    Dir.mktmpdir do |dir|
+      File.write("#{dir}/page.rb", "Dep = import(\"./dep\")\nMiddle = import(\"./middle\")\nVALUES = [Dep::VALUE, Middle::VALUE]\n")
+      File.write("#{dir}/middle.rb", "Dep = import(\"./dep\")\nVALUE = Dep::VALUE\n")
+      File.write("#{dir}/dep.rb", "VALUE = 1\n")
+
+      context = Klenod::Build::Context.new(source_dir: dir)
+      context.evaluate("page.rb")
+
+      File.write("#{dir}/dep.rb", "VALUE = 2\n")
+      context.invalidate_paths(["#{dir}/dep.rb"])
+
+      assert_equal([2, 2], context.exports("page.rb")::VALUES)
+    end
+  end
+
   def test_invalidate_paths_removes_deleted_module_and_reports_dependent_error
     Dir.mktmpdir do |dir|
       dep_path = "#{dir}/dep.rb"
