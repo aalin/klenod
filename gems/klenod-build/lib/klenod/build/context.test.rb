@@ -1358,7 +1358,7 @@ class Klenod::Build::Context::Test < Minitest::Test
       assert_equal(0, chunk.metadata[:max_extra_bytes])
       assert_equal(unchunked.first(2).map { |asset| context.asset(asset.output_path).bytes.bytesize }, chunk.metadata[:member_bytesizes])
       assert_equal([unchunked.first.output_path], bundle.assets_for_module("styles/reset.css", type: :css).map(&:output_path))
-      assert_match(%r{\A/chunk\.[a-f0-9]{16}\.css\z}, chunk.output_path)
+      assert_match(%r{\A/chunk\.[a-f0-9]{16}\.[a-f0-9]{16}\.css\z}, chunk.output_path)
       assert_equal(
         unchunked.first(2).map { |asset| context.asset(asset.output_path).bytes }.join("\n"),
         File.binread(File.join(assets_dir, chunk.output_path.delete_prefix("/")))
@@ -1368,6 +1368,32 @@ class Klenod::Build::Context::Test < Minitest::Test
         bundle.assets_for_module(groups.fetch(1), type: :css).map(&:output_path)
       )
       unchunked.each { |asset| assert(File.file?(File.join(assets_dir, asset.output_path.delete_prefix("/")))) }
+    end
+  end
+
+  def test_chunks_with_identical_bytes_keep_distinct_members
+    Dir.mktmpdir do |dir|
+      write_chunked_css_app(dir)
+      %w[reset card].each { |name| File.write("#{dir}/styles/#{name}.css", ":root { --brand: red; }") }
+      %w[layout home].each { |name| File.write("#{dir}/styles/#{name}.css", ":root { --accent: blue; }") }
+      groups = [["layout.rb"], ["home.rb"]]
+      context = context_with_css(dir, mode: :build)
+      output = "#{dir}/dist/klenod.bundle"
+
+      context.build(entrypoints: ["entry"], output: output, asset_groups: groups, max_extra_bytes: 0)
+      bundle = Klenod::Runtime.load_bundle(output)
+      layout_chunk, home_chunk = groups.map do |group|
+        members = bundle.assets_for_module(group, type: :css, chunked: false).map(&:output_path)
+        chunks = bundle.assets_for_module(group, type: :css)
+
+        assert_equal(1, chunks.length)
+        assert_equal(members, chunks.first.metadata.fetch(:members))
+        chunks.first
+      end
+
+      assert_equal(context.asset(layout_chunk.output_path).bytes, context.asset(home_chunk.output_path).bytes)
+      assert_equal(layout_chunk.content_hash, home_chunk.content_hash)
+      refute_equal(layout_chunk.output_path, home_chunk.output_path)
     end
   end
 

@@ -638,7 +638,9 @@ module Klenod
       def chunk_assets_for(members, type, max_extra_bytes)
         joined = join_assets(members, type)
         hash = Hashing.short(joined.bytes)
-        output_path = "/chunk.#{hash}#{File.extname(members.first.output_path)}"
+        member_paths = members.map(&:output_path)
+        member_hash = Hashing.short(member_paths.join("\0"))
+        output_path = "/chunk.#{member_hash}.#{hash}#{File.extname(members.first.output_path)}"
         chunk =
           Asset.new(
             "chunk:#{type}",
@@ -649,7 +651,7 @@ module Klenod
             members.first.content_type,
             {
               type: :"#{type}_chunk",
-              members: members.map(&:output_path),
+              members: member_paths,
               member_bytesizes: members.map { |asset| asset.bytes.bytesize },
               max_extra_bytes: max_extra_bytes
             },
