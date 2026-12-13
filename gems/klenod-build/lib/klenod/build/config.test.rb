@@ -44,7 +44,7 @@ class Klenod::Build::Config::Test < Minitest::Test
   def test_chunking_is_off_by_default
     config = Klenod::Build::Config.new
 
-    assert_equal({asset_groups: nil, max_extra_bytes: 1024}, config.chunk_options)
+    assert_equal({asset_groups: nil, max_extra_bytes: 4096}, config.chunk_options)
   end
 
   def test_config_file_turns_on_chunking_with_groups_or_a_block
@@ -60,7 +60,7 @@ class Klenod::Build::Config::Test < Minitest::Test
       )
 
       assert_equal(
-        {asset_groups: [["layout.rb", "home.rb"]], max_extra_bytes: 1024},
+        {asset_groups: [["layout.rb", "home.rb"]], max_extra_bytes: 4096},
         Klenod::Build::ConfigLoader.load("#{dir}/groups.rb").chunk_options
       )
       assert_equal(

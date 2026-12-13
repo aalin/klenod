@@ -28,7 +28,7 @@
 
   %DocsSection{ title: "CSS Chunks" }
     :markdown
-      `asset_groups` turns on [CSS chunks](/docs/assets) for `klenod build`. Give it one array of module IDs per page, or a block that receives the config and returns them. Leave it out to build without chunks. `max_extra_bytes` limits the CSS a page may download without importing it, and defaults to 1024.
+      `asset_groups` turns on [CSS chunks](/docs/assets) for `klenod build`. Give it one array of module IDs per page, or a block that receives the config and returns them. Leave it out to build without chunks. `max_extra_bytes` limits the CSS a page may download without importing it, and defaults to 4096.
 
       ```ruby
       router = Klenod::Build::Plugins::RouterPlugin.new(pages_dir: "routes")
@@ -38,7 +38,7 @@
       asset_groups do |config|
         router.asset_groups(source_dir: config.source_path, prefix: ["app:/root.haml"])
       end
-      max_extra_bytes 1024
+      max_extra_bytes 4096
       ```
 
       A script that builds from a `Klenod::Build::Config` passes the same settings with `context.build(..., **config.chunk_options)`.
