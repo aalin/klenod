@@ -31,8 +31,10 @@ Klenod::Build::Plugins::CSSPlugin.new(
 
 A build joins the stylesheets each page loads into chunks when
 `Context#build` receives `asset_groups:`. A stylesheet that keeps an external
-`@import` can only start a chunk. With `source_maps: true`, a chunk gets one
-index source map with a section for each stylesheet.
+`@import` can only start a chunk. Stylesheets with `@namespace` stay separate
+because namespace declarations apply to the entire stylesheet. With
+`source_maps: true`, a chunk gets one index source map with a section for each
+stylesheet.
 
 ## Local CSS variables
 

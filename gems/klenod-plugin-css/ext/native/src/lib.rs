@@ -1,6 +1,7 @@
 use lightningcss::dependencies::DependencyOptions;
 use lightningcss::{
     properties::{css_modules::Specifier, custom::Variable},
+    rules::CssRule,
     selector::{Component, PseudoClass, Selector},
     stylesheet::{MinifyOptions, ParserOptions, PrinterOptions, StyleSheet},
     values::ident::DashedIdent,
@@ -216,6 +217,14 @@ fn transform_native(
 
     let hash = ruby.hash_new();
     hash.aset("code", result.code)?;
+    hash.aset(
+        "has_namespace",
+        stylesheet
+            .rules
+            .0
+            .iter()
+            .any(|rule| matches!(rule, CssRule::Namespace(_))),
+    )?;
     hash.aset("classes", string_map_to_hash(ruby, classes)?)?;
     hash.aset("elements", string_map_to_hash(ruby, elements)?)?;
     hash.aset(
