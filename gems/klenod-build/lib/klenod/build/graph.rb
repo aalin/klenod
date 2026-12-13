@@ -167,7 +167,9 @@ module Klenod
         sequences = groups.map { |group| assets_for_module(group, type: type) }
         @chunk_assets[type] =
           with_async_task do
-            AssetChunker.new(sequences, max_extra_bytes: max_extra_bytes).chunks.flat_map { |members| chunk_assets_for(members, type) }
+            AssetChunker.new(sequences, max_extra_bytes: max_extra_bytes).chunks.flat_map do |members|
+              chunk_assets_for(members, type, max_extra_bytes)
+            end
           end
       end
 
@@ -631,7 +633,7 @@ module Klenod
       end
 
       # The chunk, followed by the assets a plugin emits beside it.
-      def chunk_assets_for(members, type)
+      def chunk_assets_for(members, type, max_extra_bytes)
         joined = join_assets(members, type)
         hash = Hashing.short(joined.bytes)
         output_path = "/chunk.#{hash}#{File.extname(members.first.output_path)}"
@@ -643,7 +645,12 @@ module Klenod
             nil,
             joined.bytes,
             members.first.content_type,
-            {type: :"#{type}_chunk", members: members.map(&:output_path)},
+            {
+              type: :"#{type}_chunk",
+              members: members.map(&:output_path),
+              member_bytesizes: members.map { |asset| asset.bytes.bytesize },
+              max_extra_bytes: max_extra_bytes
+            },
             url: asset_url(output_path)
           )
 

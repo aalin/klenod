@@ -1355,6 +1355,9 @@ class Klenod::Build::Context::Test < Minitest::Test
       assert_equal([:css_chunk, :css_chunk], chunked.map { |asset| asset.metadata[:type] })
       assert_equal(unchunked.first(2).map(&:output_path), chunk.metadata.fetch(:members))
       assert_equal(unchunked.last(2).map(&:output_path), chunked.fetch(1).metadata.fetch(:members))
+      assert_equal(0, chunk.metadata[:max_extra_bytes])
+      assert_equal(unchunked.first(2).map { |asset| context.asset(asset.output_path).bytes.bytesize }, chunk.metadata[:member_bytesizes])
+      assert_equal([unchunked.first.output_path], bundle.assets_for_module("styles/reset.css", type: :css).map(&:output_path))
       assert_match(%r{\A/chunk\.[a-f0-9]{16}\.css\z}, chunk.output_path)
       assert_equal(
         unchunked.first(2).map { |asset| context.asset(asset.output_path).bytes }.join("\n"),
