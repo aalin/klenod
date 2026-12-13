@@ -76,16 +76,14 @@ class Klenod::StandaloneExampleTest < Minitest::Test
         RbConfig.ruby,
         Gem.bin_path("klenod", "klenod"),
         "coverage",
-        "--report",
-        "brief",
         chdir: __dir__
       )
 
     assert(status.success?, "stdout:\n#{stdout}\nstderr:\n#{stderr}")
     assert_match(/RUN\s+1 test file/, stdout)
     assert_includes(stdout, "report.test.rb")
-    assert_includes(stdout, "1 files checked")
-    assert_includes(stdout, "100.0% covered")
+    assert_includes(stdout, "1 file fully covered")
+    assert_match(/^All files +100\.0%/, stdout)
   end
 
   private

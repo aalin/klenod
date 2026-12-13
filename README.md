@@ -173,7 +173,7 @@ execute do |context, test_paths|
   # Run the selected test modules and return an integer exit status.
 end
 
-coverage report: :brief, minimum: 90
+coverage report: :table, minimum: 90
 ```
 
 Tests run once in CI and watch by default otherwise. A changed test or one of its

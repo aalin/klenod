@@ -248,6 +248,8 @@ class Klenod::Test::Runner::Test < Minitest::Test
     assert_includes(spec.files, "lib/klenod/test/plugin.rb")
     assert_includes(spec.files, "lib/klenod/test/suite.rb")
     assert_includes(spec.files, "lib/klenod/test/coverage.rb")
+    assert_includes(spec.files, "lib/klenod/test/coverage/html_report.rb")
+    assert_includes(spec.files, "lib/klenod/test/coverage/table_report.rb")
     refute(spec.files.any? { |path| path.end_with?(".test.rb") })
     assert_equal(["async-process", "covered", "klenod-build"], spec.runtime_dependencies.map(&:name).sort)
   end

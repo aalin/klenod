@@ -68,12 +68,12 @@
       Configure the report or a required overall percentage in `klenod.test.rb`:
 
       ```ruby
-      coverage report: :brief, minimum: 90
+      coverage report: :table, minimum: 90
       ```
 
-      Reports may be `brief`, `partial`, `full`, `markdown`, or `quiet`.
+      The default `table` report lists uncovered line ranges for each file, and `html` writes `coverage/index.html`, where each file opens to show its source. The `quiet` report prints nothing, which is useful together with `minimum`.
 
-      Coverage includes evaluated application Ruby and modules with Klenod source maps. Generated Ruby execution is mapped back to the original Haml or Markdown lines. Test files, gem and virtual modules, and generated data wrappers are excluded. Files that no test evaluates do not appear in the report.
+      Coverage includes evaluated application Ruby and modules with Klenod source maps. Generated Ruby execution is mapped back to the original Haml or Markdown lines. Test files, gem and virtual modules, and generated data wrappers are excluded. Files that no test evaluates are not part of the percentage, but the `table` and `html` reports mention them separately.
 
       Coverage wraps the same framework callback used by `klenod test`, so it is not tied to Minitest. A test framework that starts independent subprocesses needs separate subprocess coverage support.
 

@@ -1,19 +1,23 @@
 # frozen_string_literal: true
 
 require "covered"
-require "covered/markdown_summary"
 require "covered/statistics"
 
 require_relative "config"
+require_relative "coverage/html_report"
+require_relative "coverage/table_report"
 
 module Klenod
   module Test
     class CoverageResult < Covered::Wrapper
+      SOURCE_PATTERN = "**/*.{rb,haml}"
+
       def initialize(output, context:, plugin:)
         super(output)
         @modules_by_path = context.graph.mods.to_h do |module_id, mod|
           [File.expand_path(mod.eval_path), [module_id, mod]]
         end
+        @context = context
         @plugin = plugin
       end
 
@@ -26,9 +30,28 @@ module Klenod
         end
       end
 
+      def relative_path(path)
+        Pathname.new(path).expand_path.relative_path_from(source_root).to_s
+      end
+
+      # Ruby and Haml files that no test evaluated, relative to the source
+      # directory.
+      def unloaded_paths
+        source_root.glob(SOURCE_PATTERN)
+          .select(&:file?)
+          .reject { modules_by_path.key?(it.to_s) }
+          .map { relative_path(it) }
+          .reject { plugin.test_module_id?(Klenod::Build::ModuleId.new(it, nil)) }
+          .sort
+      end
+
       private
 
-      attr_reader :modules_by_path, :plugin
+      attr_reader :modules_by_path, :context, :plugin
+
+      def source_root
+        Pathname.new(context.graph.source_dir).expand_path
+      end
 
       def map(coverage)
         module_id, mod = modules_by_path[File.expand_path(coverage.path)]
@@ -62,10 +85,8 @@ module Klenod
 
     class CoverageRunner
       REPORTS = {
-        brief: Covered::BriefSummary,
-        partial: Covered::PartialSummary,
-        full: Covered::FullSummary,
-        markdown: Covered::MarkdownSummary,
+        table: CoverageReports::TableReport,
+        html: CoverageReports::HtmlReport,
         quiet: Covered::Quiet
       }.freeze
 

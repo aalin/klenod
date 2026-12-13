@@ -141,8 +141,8 @@ class Klenod::Test::CoverageRunner::Test < Minitest::Test
       end
 
       assert_equal(0, status)
-      assert_includes(output.string, "1 files checked")
-      assert_includes(output.string, "100.0% covered")
+      assert_includes(output.string, "1 file fully covered")
+      assert_match(/^All files +100\.0%/, output.string)
     end
   end
 
@@ -189,7 +189,7 @@ class Klenod::Test::CoverageRunner::Test < Minitest::Test
 
   private
 
-  def coverage_runner(context, plugin, output:, report: :brief, minimum: nil)
+  def coverage_runner(context, plugin, output:, report: :table, minimum: nil)
     Klenod::Test::CoverageRunner.new(
       context:,
       plugin:,

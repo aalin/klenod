@@ -72,7 +72,7 @@ Use `bin/test --run` or `bundle exec klenod test --run` for one test run. The co
 
 The command uses `klenod-test` for dependency-aware watching and fresh worker processes. `klenod.test.rb` connects it to the example's Minitest adapter. The component helpers and reporter remain under `lib/testing`.
 
-The example selects the partial report in `klenod.test.rb`, so `bin/coverage` shows uncovered original Ruby and Haml lines. Applications using the general `klenod coverage` command can override their configured `report` and `minimum` values with command-line options.
+`bin/coverage` prints the default table report, which lists the uncovered line ranges in the original Ruby and Haml files. Applications using the general `klenod coverage` command can override their configured `report` and `minimum` values with command-line options.
 
 The example framework's `render` test helper serializes a component to HTML and parses it with Nokolexbor. The returned fragment supports strict role, text, and CSS queries, scoped queries with `within`, and direct Nokolexbor attribute access:
 

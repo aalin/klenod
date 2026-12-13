@@ -4,10 +4,10 @@ module Klenod
   module Test
     class ConfigError < ArgumentError; end
 
-    COVERAGE_REPORTS = %i[brief partial full markdown quiet].freeze
+    COVERAGE_REPORTS = %i[table html quiet].freeze
 
     CoverageConfig = Data.define(:report, :minimum) do
-      def self.build(report: :brief, minimum: nil)
+      def self.build(report: :table, minimum: nil)
         report = report.to_s.downcase.to_sym
         unless COVERAGE_REPORTS.include?(report)
           raise ConfigError, "Unknown coverage report #{report.inspect}; choose one of: #{COVERAGE_REPORTS.join(", ")}"
@@ -49,7 +49,7 @@ module Klenod
         @format_error = block
       end
 
-      def coverage(report: :brief, minimum: nil)
+      def coverage(report: :table, minimum: nil)
         @coverage = CoverageConfig.build(report:, minimum:)
       end
 

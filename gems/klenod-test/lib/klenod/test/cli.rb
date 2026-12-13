@@ -72,7 +72,7 @@ module Klenod
         self.description = "Run the full application test suite with coverage."
 
         options do
-          option "--report <name>", "Coverage report: brief, partial, full, markdown, or quiet."
+          option "--report <name>", "Coverage report: table, html, or quiet."
           option "--minimum <percent>", "Fail below this overall coverage percentage."
           option "--worker", "Run selected test files in a coverage worker process."
         end

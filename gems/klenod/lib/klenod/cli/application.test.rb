@@ -199,13 +199,13 @@ class Klenod::CLI::Application::Test < Minitest::Test
 
       status = Dir.chdir(source_dir) do
         Klenod::CLI::Application.new(
-          ["coverage", "--report", "brief", "--minimum", "0", "--worker", "--"],
+          ["coverage", "--report", "table", "--minimum", "0", "--worker", "--"],
           output:
         ).call
       end
 
       assert_equal(0, status)
-      assert_includes(output.string, "0 files checked")
+      assert_includes(output.string, "All files")
     end
   end
 
@@ -228,12 +228,12 @@ class Klenod::CLI::Application::Test < Minitest::Test
 
   def test_coverage_command_passes_cli_overrides_to_its_worker
     command = Klenod::Test::CLI::CoverageCommand.new(
-      ["--report", "partial", "--minimum", "80"],
+      ["--report", "html", "--minimum", "80"],
       output: StringIO.new
     )
 
     assert_equal(
-      ["coverage", "--report", "partial", "--minimum", "80"],
+      ["coverage", "--report", "html", "--minimum", "80"],
       command.send(:worker_command).last(5)
     )
   end

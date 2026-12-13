@@ -73,25 +73,32 @@ Run the complete test suite once under Covered:
 
 ```sh
 bundle exec klenod coverage
-bundle exec klenod coverage --report partial --minimum 90
+bundle exec klenod coverage --report html --minimum 90
 ```
 
-Coverage defaults to the brief report with no required minimum. Configure both
+Coverage defaults to the table report with no required minimum. Configure both
 defaults in `klenod.test.rb`:
 
 ```ruby
-coverage report: :brief, minimum: 90
+coverage report: :table, minimum: 90
 ```
 
-Command-line values override the configuration. Reports may be `brief`,
-`partial`, `full`, `markdown`, or `quiet`. The minimum is an overall percentage
-from 0 through 100; falling below it returns a failing status.
+Command-line values override the configuration. These reports are available:
+
+- `table` lists each file with uncovered lines, its percentage, and the line
+  ranges. It also counts the Ruby and Haml files which no test loads.
+- `html` writes `coverage/index.html`, a single file without scripts which shows
+  the source of every file with its uncovered lines marked.
+- `quiet` prints no report, which is useful together with a required minimum.
+
+The minimum is an overall percentage from 0 through 100; falling below it returns
+a failing status.
 
 Coverage includes evaluated application Ruby and source-mapped modules. Klenod
 maps generated execution lines back to the original Haml, Markdown, or other
 plugin source. It excludes test modules, gem and virtual modules, and generated
-wrappers for data files. Source files which no test evaluates are not synthesized
-into the report.
+wrappers for data files. Source files which no test evaluates are never part of
+the percentage; the `table` and `html` reports mention them separately.
 
 Collection wraps the application's existing `execute` callback, so it does not
 depend on Minitest, RSpec, or another test framework. Frameworks that start

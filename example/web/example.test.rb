@@ -1016,9 +1016,7 @@ class Klenod::ExampleTest < Minitest::Test
     stdout, _stderr, status = example_command("bin/coverage")
 
     assert(status.success?, "bin/coverage exited with #{status.exitstatus}")
-    assert_includes(stdout, "components/Button.haml")
-    assert_includes(stdout, '%button{ type: $type || "button"')
-    refute_includes(stdout, "SourceMapMark")
+    assert_match(/^  Button\.haml .+  3-4$/, stdout)
   end
 
   def test_example_app_renders_router_tree_metadata

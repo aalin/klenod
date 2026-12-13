@@ -31,7 +31,7 @@ class Klenod::Test::ConfigLoader::Test < Minitest::Test
       assert_equal(:context, config.context.call)
       assert_equal(3, config.execute.call(:context, ["example.test.rb"]))
       assert_equal("context: broken", config.format_error.call(RuntimeError.new("broken"), :context))
-      assert_equal(:brief, config.coverage.report)
+      assert_equal(:table, config.coverage.report)
       assert_nil(config.coverage.minimum)
     end
   end
@@ -40,9 +40,9 @@ class Klenod::Test::ConfigLoader::Test < Minitest::Test
     with_config(<<~RUBY) do |config|
       context { :context }
       execute { 0 }
-      coverage report: :partial, minimum: 87.5
+      coverage report: :html, minimum: 87.5
     RUBY
-      assert_equal(:partial, config.coverage.report)
+      assert_equal(:html, config.coverage.report)
       assert_equal(87.5, config.coverage.minimum)
     end
   end

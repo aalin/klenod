@@ -7,6 +7,7 @@
 /spec/reports/
 /tmp/
 /vendor/
+/example/**/coverage/
 /example/**/dist/
 /example/**/vendor/
 /.rubocop_cache/
