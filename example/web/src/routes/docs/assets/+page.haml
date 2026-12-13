@@ -76,7 +76,7 @@
       bundle.assets_for_module("routes/+page.haml", type: :css, chunked: false)
       ```
 
-      Only build mode creates chunks. A stylesheet with a source map comment stays out of chunks, and a stylesheet that keeps an external `@import` can only start one.
+      Only build mode creates chunks. A stylesheet that keeps an external `@import` can only start one. When the stylesheets have source maps, the chunk gets one index source map with a section for each stylesheet, emitted as a `:css_chunk_source_map` asset.
 
   %DocsSection{ title: "Serving Assets With Rack" }
     :markdown

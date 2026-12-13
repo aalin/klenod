@@ -2,6 +2,7 @@
 
 require "klenod/plugin/css/errors"
 require "klenod/plugin/css/transformer"
+require "json"
 require "uri"
 
 require "klenod/build/asset"
@@ -9,6 +10,7 @@ require "klenod/build/dependency"
 require "klenod/build/errors"
 require "klenod/build/filesystem_resolver"
 require "klenod/build/hashing"
+require "klenod/build/joined_assets"
 require "klenod/build/plugin"
 require "klenod/build/source_map"
 require "klenod/build/transform_result"
@@ -32,6 +34,7 @@ module Klenod
 
           JAVASCRIPT_STYLESHEET_QUERY = "javascript"
           VALID_SOURCE_MAP_MODES = [false, true, :development].freeze
+          SOURCE_MAP_COMMENT = %r{\n/\*# sourceMappingURL=[^*]* \*/\n\z}
 
           def initialize(
             source_maps: :development,
@@ -158,6 +161,47 @@ module Klenod
             return nil unless record.id.extname == ".css"
 
             context.mods.fetch(record.id).const_get(:Exports)::Default
+          end
+
+          # Stylesheets with source maps each end in a comment that names their
+          # own map. The chunk gets one index map instead, with a section for
+          # each stylesheet at the line where it starts.
+          def join_assets(assets, type, context)
+            return nil unless type == :css && assets.any? { |asset| asset.metadata[:source_map_path] }
+
+            line = 0
+            sections = []
+            stylesheets =
+              assets.map do |asset|
+                css = asset.bytes.sub(SOURCE_MAP_COMMENT, "").chomp
+                if (source_map_path = asset.metadata[:source_map_path])
+                  sections << {
+                    "offset" => {"line" => line, "column" => 0},
+                    "map" => JSON.parse(context.asset(source_map_path).bytes)
+                  }
+                end
+                line += css.count("\n") + 1
+                css
+              end
+
+            source_map_json = JSON.generate({"version" => 3, "sections" => sections})
+            source_map_hash = Hashing.short(source_map_json)
+            source_map_output_path = "/chunk.#{source_map_hash}.css.map"
+            source_map_asset =
+              Asset.new(
+                "chunk:css",
+                source_map_hash,
+                source_map_output_path,
+                nil,
+                source_map_json,
+                "application/json",
+                {type: :css_chunk_source_map}
+              )
+
+            JoinedAssets.new(
+              bytes: "#{stylesheets.join("\n")}\n/*# sourceMappingURL=#{File.basename(source_map_output_path)} */\n",
+              assets: [source_map_asset]
+            )
           end
 
           def runtime_import_value(resolved_dependency, record, _context)
@@ -465,8 +509,7 @@ module Klenod
                   {type: (type == :css) ? :css_source_map : :"#{type}_source_map"}
                 )
               css = "#{css.chomp}\n/*# sourceMappingURL=#{File.basename(source_map_output_path)} */\n"
-              # The comment names the map of this file alone.
-              metadata = metadata.merge(chunk: false)
+              metadata = metadata.merge(source_map_path: source_map_output_path)
             end
 
             hash = Hashing.short(css)

@@ -105,6 +105,7 @@ Plugins can participate in several phases:
 - `finalize(module_id, result, resolved_dependencies, dependency_records, context)`: adjust transform output after dependencies are collected.
 - `import_value(resolved_dependency, record, context)`: provide development/evaluation import values.
 - `runtime_import_value(resolved_dependency, record, context)`: provide serialized bundle import values.
+- `join_assets(assets, type, context)`: join the assets of one chunk in a build.
 
 Collection hooks must not depend on evaluated app exports. Runtime import values must be serializable and must not require build-only dependencies.
 
@@ -170,6 +171,7 @@ Runtime asset specs keep serializable metadata and their build-time URL only. De
 - A chunk is one more asset with `metadata[:members]`, the output paths it joins. The per-module assets stay in the bundle.
 - `Klenod::Runtime::AssetChunks` applies chunks to a recursive module lookup. It uses a chunk only when its members are adjacent and in chunk order in that lookup, and returns the members otherwise. Lookups the build did not plan for are therefore still ordered correctly.
 - A plugin keeps an asset out of chunks with `metadata[:chunk] = false`, or sets `:head` when the asset may only start a chunk.
+- The chunker does not know asset formats. The bytes of a chunk are its members joined with newlines unless a plugin's `join_assets` returns a `Klenod::Build::JoinedAssets`, which can also carry assets to emit beside the chunk. `CSSPlugin` uses it to give a chunk of stylesheets with source maps one index source map.
 - Only build mode creates chunks.
 
 ## CSS

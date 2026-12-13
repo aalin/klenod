@@ -27,7 +27,7 @@ Plugins participate in graph collection through these hooks:
 - `import_value`: provides the value that development code receives from an evaluated import.
 - `runtime_import_value`: provides the value or instruction that a runtime bundle stores.
 
-Plugins can also implement `invalidate_module_ids` for custom invalidation.
+Plugins can also implement `invalidate_module_ids` for custom invalidation, and `join_assets` to join the assets of a chunk themselves.
 
 When `context.analysis?` is true, the graph is being collected for tooling rather than a build. Keep the record shape but skip fetches, whole-file hashing, compilation, and asset bytes; see [Graph and Plugin Phases](../../../../../../docs/graph-and-plugin-phases.md).
 

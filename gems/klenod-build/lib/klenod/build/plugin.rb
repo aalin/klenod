@@ -27,6 +27,13 @@ module Klenod
         nil
       end
 
+      # Joins the assets of one chunk into a `JoinedAssets`. Return nil to
+      # leave them to another plugin or to the default, which joins their
+      # bytes with newlines.
+      def join_assets(_assets, _type, _context)
+        nil
+      end
+
       def invalidate_module_ids(_paths, _context)
         []
       end
