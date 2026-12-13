@@ -5,7 +5,7 @@ module Klenod
     # A chunk is an asset whose bytes are several other assets joined in
     # order. It lists them as `metadata[:members]`, by output path. The
     # members stay in the bundle, so a chunk only replaces them where that
-    # keeps the order of the references it is applied to.
+    # keeps the order of the references and fits the extra-byte budget.
     class AssetChunks
       def initialize(assets)
         @chunks_by_member = {}
@@ -54,21 +54,33 @@ module Klenod
           (positions[chunk.output_path] ||= []) << position if chunk
         end
 
+        extra_bytes_by_type = Hash.new(0)
         positions.select do |chunk_output_path, chunk_positions|
-          contiguous?(chunk_positions) && in_chunk_order?(chunk_output_path, chunk_positions, references)
+          next false unless contiguous?(chunk_positions)
+
+          member_positions = @member_positions.fetch(chunk_output_path)
+          member_paths = chunk_positions.map { |position| references.fetch(position).asset.output_path }
+          member_indices = member_paths.map { |path| member_positions.fetch(path) }
+          next false unless member_indices.each_cons(2).all? { |previous, following| previous < following }
+          next true if member_indices.length == member_positions.length
+
+          metadata = @chunks_by_member.fetch(member_paths.first).metadata
+          limit = metadata[:max_extra_bytes]
+          sizes = metadata[:member_bytesizes]
+          next false unless limit && sizes
+
+          type = metadata.fetch(:type)
+          extra_bytes = sizes.sum - member_indices.sum { |index| sizes.fetch(index) }
+          total = extra_bytes_by_type[type] + extra_bytes
+          next false if total > limit
+
+          extra_bytes_by_type[type] = total
+          true
         end
       end
 
       def contiguous?(positions)
         positions.last - positions.first == positions.length - 1
-      end
-
-      def in_chunk_order?(chunk_output_path, positions, references)
-        member_positions = @member_positions.fetch(chunk_output_path)
-        positions
-          .map { |position| member_positions.fetch(references.fetch(position).asset.output_path) }
-          .each_cons(2)
-          .all? { |previous, following| previous < following }
       end
     end
   end

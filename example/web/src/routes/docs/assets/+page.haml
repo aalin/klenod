@@ -69,7 +69,7 @@
 
       A page that downloads extra CSS also applies it. Scoped class and tag names do not match anything on that page, but unscoped rules such as `:root`, `:global(...)`, and `@font-face` do.
 
-      Chunks are added beside the per-module stylesheets, which are still emitted. A chunk has `metadata[:type] == :css_chunk` and lists the output paths it contains as `metadata[:members]`. On a runtime bundle, `assets_for_module` and `asset_references_for_module` return a chunk in place of its members when that keeps the order of the lookup, and the members themselves otherwise. Pass `chunked: false` for the per-module stylesheets.
+      Chunks are added beside the per-module stylesheets, which are still emitted. A chunk has `metadata[:type] == :css_chunk` and lists the output paths it contains as `metadata[:members]`. On a runtime bundle, `assets_for_module` and `asset_references_for_module` substitute chunks in lookup order when they preserve stylesheet order and fit the remaining extra-byte budget. The budget applies even when the lookup differs from the build's asset groups. Pass `chunked: false` for the per-module stylesheets.
 
       ```ruby
       bundle.assets_for_module(["root.haml", "routes/+layout.haml", "routes/+page.haml"], type: :css)

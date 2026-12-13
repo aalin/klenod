@@ -33,6 +33,30 @@ class Klenod::Runtime::AssetChunks::Test < Minitest::Test
     assert_equal(references, chunks.apply(references))
   end
 
+  def test_extra_byte_budget_applies_across_chunks_in_reference_order
+    chunks =
+      chunks_for(
+        chunk("/chunk.1.css", "/a.css", "/b.css", max_extra_bytes: 10),
+        chunk("/chunk.2.css", "/c.css", "/d.css", max_extra_bytes: 10)
+      )
+
+    assert_equal(
+      ["/chunk.2.css", "/a.css"],
+      chunks.apply(references("/c.css", "/a.css")).map { it.asset.output_path }
+    )
+    assert_equal(
+      ["/chunk.1.css", "/chunk.2.css"],
+      chunks.apply(references("/a.css", "/c.css", "/d.css")).map { it.asset.output_path }
+    )
+  end
+
+  def test_legacy_chunks_require_all_members
+    chunks = chunks_for(chunk("/chunk.1.css", "/a.css", "/b.css", max_extra_bytes: nil))
+
+    assert_equal(["/a.css"], chunks.apply(references("/a.css")).map { it.asset.output_path })
+    assert_equal(["/chunk.1.css"], chunks.apply(references("/a.css", "/b.css")).map { it.asset.output_path })
+  end
+
   def test_keeps_members_that_are_not_in_chunk_order
     chunks = chunks_for(chunk("/chunk.1.css", "/a.css", "/b.css"))
     references = references("/b.css", "/a.css")
@@ -81,6 +105,8 @@ class Klenod::Runtime::AssetChunks::Test < Minitest::Test
     bundle = Klenod::Runtime::BundleFormat.load_bytes(Klenod::Runtime::BundleFormat.dump(bundle_with_chunk))
 
     assert_equal(["/entry.css", "/card.css"], bundle.asset("/chunk.1.css").metadata.fetch(:members))
+    assert_equal(0, bundle.asset("/chunk.1.css").metadata.fetch(:max_extra_bytes))
+    assert_equal(["/card.css"], bundle.assets_for_module("card.css", type: :css).map(&:output_path))
     assert_equal(
       ["/chunk.1.css"],
       bundle.asset_references_for_module("entry.rb", type: :css).map { it.asset.output_path }
@@ -93,8 +119,13 @@ class Klenod::Runtime::AssetChunks::Test < Minitest::Test
     Klenod::Runtime::AssetChunks.new(assets)
   end
 
-  def chunk(output_path, *members)
-    AssetSpec.new("chunk:css", "hash", output_path, "text/css", {type: :css_chunk, members: members})
+  def chunk(output_path, *members, max_extra_bytes: 10)
+    metadata = {type: :css_chunk, members: members}
+    if max_extra_bytes
+      metadata[:max_extra_bytes] = max_extra_bytes
+      metadata[:member_bytesizes] = Array.new(members.length, 6)
+    end
+    AssetSpec.new("chunk:css", "hash", output_path, "text/css", metadata)
   end
 
   def references(*output_paths)
@@ -113,7 +144,7 @@ class Klenod::Runtime::AssetChunks::Test < Minitest::Test
       {
         "/entry.css" => AssetSpec.new("entry.rb", "hash", "/entry.css", "text/css", {type: :css}),
         "/card.css" => AssetSpec.new("card.css", "hash", "/card.css", "text/css", {type: :css}),
-        "/chunk.1.css" => chunk("/chunk.1.css", "/entry.css", "/card.css")
+        "/chunk.1.css" => chunk("/chunk.1.css", "/entry.css", "/card.css", max_extra_bytes: 0)
       }
     )
   end

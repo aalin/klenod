@@ -169,7 +169,7 @@ Runtime asset specs keep serializable metadata and their build-time URL only. De
 
 - `Klenod::Build::AssetChunker` plans the chunks from the per-group asset order. It joins two assets only when one directly follows the other in every group that has both, so no page's order changes. Joins across different sets of groups are limited by `max_extra_bytes` per group.
 - A chunk is one more asset with `metadata[:members]`, the output paths it joins. The per-module assets stay in the bundle.
-- `Klenod::Runtime::AssetChunks` applies chunks to a recursive module lookup. It uses a chunk only when its members are adjacent and in chunk order in that lookup, and returns the members otherwise. Lookups the build did not plan for are therefore still ordered correctly.
+- `Klenod::Runtime::AssetChunks` applies chunks to a recursive module lookup when the referenced members are adjacent and in chunk order. Each substitution also has to fit the lookup's remaining extra-byte budget. The runtime counts missing members using the sizes and limit stored in the chunk metadata.
 - A plugin keeps an asset out of chunks with `metadata[:chunk] = false`, or sets `:head` when the asset may only start a chunk.
 - The chunker does not know asset formats. The bytes of a chunk are its members joined with newlines unless a plugin's `join_assets` returns a `Klenod::Build::JoinedAssets`, which can also carry assets to emit beside the chunk. `CSSPlugin` uses it to give a chunk of stylesheets with source maps one index source map.
 - Only build mode creates chunks.
