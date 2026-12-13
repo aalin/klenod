@@ -19,7 +19,7 @@ FileUtils.mkdir_p(File.dirname(output))
 context = config.context
 
 logger.step("Collecting bundle")
-bundle = context.graph.bundle(entrypoints: config.entrypoints, asset_groups: Example::WebConfig.asset_groups(config))
+bundle = context.graph.bundle(entrypoints: config.entrypoints, **config.chunk_options)
 logger.detail("entrypoints: #{config.entrypoints.join(", ")}")
 logger.detail("modules: #{bundle.modules.length}")
 logger.detail("assets: #{context.assets.length}")

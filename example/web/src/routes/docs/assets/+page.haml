@@ -61,6 +61,8 @@
       )
       ```
 
+      With `klenod build`, set `asset_groups` and `max_extra_bytes` in [`klenod.config.rb`](/docs/configuration) instead.
+
       `RouterPlugin#asset_groups` returns `prefix`, the layouts, and the view for every page and special view. `prefix` names modules that every page renders first, such as a document shell. Any other list of module ID arrays works when the application does not use the router.
 
       Each page keeps the stylesheet order it has without chunks. Two stylesheets are joined when one directly follows the other on every page that loads both. Stylesheets that the same pages load are joined at no cost. Other joins make a page download CSS it did not import, and `max_extra_bytes` limits that to a number of minified bytes per page. The default is 1024. Use `0` to join only stylesheets that the same pages load.

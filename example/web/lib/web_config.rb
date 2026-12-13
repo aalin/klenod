@@ -22,7 +22,8 @@ module Example
         plugins: plugins,
         mode: mode,
         base: (mode == :development) ? "/.assets/" : "https://assets.klenod.dev/",
-        base_dir: APP_ROOT
+        base_dir: APP_ROOT,
+        asset_groups: method(:asset_groups)
       )
     end
 

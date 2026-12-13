@@ -67,6 +67,36 @@ class Klenod::Build::CLI::Application::Test < Minitest::Test
     end
   end
 
+  def test_build_command_chunks_css_for_configured_asset_groups
+    Dir.mktmpdir do |dir|
+      FileUtils.mkdir_p("#{dir}/src")
+      File.write("#{dir}/src/reset.css", ".reset { margin: 0; }\n")
+      File.write("#{dir}/src/home.css", ".home { color: red; }\n")
+      File.write("#{dir}/src/entry.rb", "Reset = import(\"./reset.css\")\nHome = import(\"./home.css\")\n")
+      File.write(
+        "#{dir}/klenod.config.rb",
+        <<~RUBY
+          require "klenod/plugin/css"
+
+          source_dir "src"
+          entrypoint "entry"
+          plugins [
+            Klenod::Build::Plugins::RubyPlugin.new,
+            Klenod::Build::Plugins::CSSPlugin.new
+          ]
+          asset_groups [["entry.rb"]]
+        RUBY
+      )
+
+      bundle = nil
+      Dir.chdir(dir) do
+        bundle = Klenod::Build::CLI::Application.new(["build"], output: StringIO.new).call
+      end
+
+      assert_equal([:css_chunk], bundle.assets_for_module("entry.rb", type: :css).map { |asset| asset.metadata[:type] })
+    end
+  end
+
   def test_build_command_finds_config_in_parent_directory
     Dir.mktmpdir do |dir|
       source_dir = "#{dir}/app"
