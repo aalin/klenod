@@ -8,8 +8,8 @@ use lightningcss::{
     visitor::{Visit, VisitTypes, Visitor},
 };
 use magnus::{
-    exception::ExceptionClass, function, gc::register_mark_object, prelude::*, value::Lazy, Error,
-    RHash, RModule, Ruby, TryConvert,
+    exception::ExceptionClass, function, prelude::*, value::Lazy, Error, RHash, RModule, Ruby,
+    TryConvert,
 };
 use parcel_selectors::parser::NthOfSelectorData;
 use parcel_sourcemap::SourceMap;
@@ -28,7 +28,7 @@ static PARSE_ERROR: Lazy<ExceptionClass> = Lazy::new(|ruby| {
         .unwrap()
         .const_get("ParseError")
         .unwrap();
-    register_mark_object(ex);
+    ruby.gc_register_mark_object(ex);
     ex
 });
 
