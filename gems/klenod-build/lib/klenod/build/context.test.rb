@@ -1408,6 +1408,34 @@ class Klenod::Build::Context::Test < Minitest::Test
     end
   end
 
+  def test_repeated_builds_replace_css_chunks_for_the_current_asset_groups
+    Dir.mktmpdir do |dir|
+      write_chunked_css_app(dir)
+      context = context_with_css(dir, mode: :build)
+      options = {entrypoints: ["entry"], output: "#{dir}/dist/klenod.bundle"}
+
+      first = context.build(**options, asset_groups: [["layout.rb"]])
+      layout_chunk = first.assets_for_module("layout.rb", type: :css).fetch(0)
+      assert_equal(:css_chunk, layout_chunk.metadata[:type])
+
+      unchunked = context.build(**options)
+      assert_equal(%w[styles/reset.css styles/layout.css], unchunked.assets_for_module("layout.rb", type: :css).map(&:logical_name))
+      refute(unchunked.assets.key?(layout_chunk.output_path))
+      refute(context.assets.key?(layout_chunk.output_path))
+
+      rebuilt = context.build(**options, asset_groups: [["home.rb"]])
+      home_chunk = rebuilt.assets_for_module("home.rb", type: :css).fetch(0)
+      assert_equal(:css_chunk, home_chunk.metadata[:type])
+      assert(context.assets.key?(home_chunk.output_path))
+      refute(rebuilt.assets.key?(layout_chunk.output_path))
+      refute(context.assets.key?(layout_chunk.output_path))
+
+      empty_groups = context.build(**options, asset_groups: [])
+      refute(empty_groups.assets.key?(home_chunk.output_path))
+      refute(context.assets.key?(home_chunk.output_path))
+    end
+  end
+
   def test_chunk_assets_only_chunks_in_build_mode
     Dir.mktmpdir do |dir|
       write_chunked_css_app(dir)
