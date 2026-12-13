@@ -19,10 +19,11 @@ FileUtils.mkdir_p(File.dirname(output))
 context = config.context
 
 logger.step("Collecting bundle")
-bundle = context.graph.bundle(entrypoints: config.entrypoints)
+bundle = context.graph.bundle(entrypoints: config.entrypoints, asset_groups: Example::WebConfig.asset_groups(config))
 logger.detail("entrypoints: #{config.entrypoints.join(", ")}")
 logger.detail("modules: #{bundle.modules.length}")
 logger.detail("assets: #{context.assets.length}")
+logger.detail("css chunks: #{context.assets.each_value.count { |asset| asset.metadata[:type] == :css_chunk }}")
 Example::Tools::BuildLogging.log_asset_counts(context, logger)
 
 if ENV["VERBOSE_ASSETS"]

@@ -94,6 +94,16 @@ module Klenod
               routes.each(&block)
             end
 
+            # For each page and special view, the modules whose assets it
+            # loads, in render order: `prefix`, its layouts, then the view.
+            # `prefix` is for modules every page renders first, such as a
+            # document shell.
+            def asset_groups(prefix: [])
+              [*routes.select(&:page_module_id), *special_views].map do |route|
+                [*prefix, *route.layout_module_ids, route.module_id]
+              end
+            end
+
             private
 
             def routes_by_path
@@ -164,6 +174,11 @@ module Klenod
             root = Pathname.new(source_dir).expand_path
             validate_plus_files(root)
             RouteManifest.new(routes(source_dir: root), special_views(source_dir: root))
+          end
+
+          # Groups for `Context#build(asset_groups:)`.
+          def asset_groups(source_dir:, prefix: [])
+            discover(source_dir: source_dir).asset_groups(prefix: prefix)
           end
 
           private

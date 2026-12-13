@@ -94,7 +94,7 @@
       | `localized_path("/blog/[slug]", slug: "a b")` | `/blog/a%20b` |
       | `localized_path("/blog/[slug]", slug: "a/b")` | `/blog/a%2Fb` |
 
-      The example application keeps its document shell in `/root.haml`, separately from filesystem route layouts. `RouterApp` composes the matched page and layouts, discovers their route-scoped assets, and passes the ordered asset references only to the root component. The root Haml template renders `html`, `head`, `body`, stylesheet links, module scripts, and the composed route content.
+      The example application keeps its document shell in `/root.haml`, separately from filesystem route layouts. `RouterApp` composes the matched page and layouts, discovers their route-scoped assets, and passes the ordered asset references only to the root component. The root Haml template renders `html`, `head`, `body`, stylesheet links, module scripts, and the composed route content. Its build passes `RouterPlugin#asset_groups` to join each route's stylesheets into [CSS chunks](/docs/assets).
 
       Route content remains lazy until the document is prepared, so a `provide_context` boundary in the root can wrap route components. Preparation evaluates every component and lazy child once under the active request and rendering contexts. A route can render `%title` to replace the root template's default document title; preparation collects all title declarations before output starts, and the last declaration wins.
 

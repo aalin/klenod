@@ -45,6 +45,37 @@
 
       `assets_for_module` is recursive by default. Pass `recursive: false` for only assets directly emitted by the root module. `asset_references_for_module` also includes a graph traversal index, which is useful for route-scoped CSS ordering. Companion stylesheets follow CSS imported by their owning module.
 
+  %DocsSection{ title: "CSS Chunks" }
+    :markdown
+      A page that loads one stylesheet per component makes many requests. A build can join stylesheets into chunks when it knows which modules each page loads assets for. Pass one group of module IDs per page, in render order:
+
+      ```ruby
+      router = Klenod::Build::Plugins::RouterPlugin.new(pages_dir: "routes")
+
+      bundle = context.build(
+        entrypoints: ["entrypoint"],
+        output: "dist/klenod.bundle",
+        assets_dir: "dist/public",
+        asset_groups: router.asset_groups(source_dir: "src", prefix: ["app:/root.haml"]),
+        max_extra_bytes: 1024
+      )
+      ```
+
+      `RouterPlugin#asset_groups` returns `prefix`, the layouts, and the view for every page and special view. `prefix` names modules that every page renders first, such as a document shell. Any other list of module ID arrays works when the application does not use the router.
+
+      Each page keeps the stylesheet order it has without chunks. Two stylesheets are joined when one directly follows the other on every page that loads both. Stylesheets that the same pages load are joined at no cost. Other joins make a page download CSS it did not import, and `max_extra_bytes` limits that to a number of minified bytes per page. The default is 1024. Use `0` to join only stylesheets that the same pages load.
+
+      A page that downloads extra CSS also applies it. Scoped class and tag names do not match anything on that page, but unscoped rules such as `:root`, `:global(...)`, and `@font-face` do.
+
+      Chunks are added beside the per-module stylesheets, which are still emitted. A chunk has `metadata[:type] == :css_chunk` and lists the output paths it contains as `metadata[:members]`. On a runtime bundle, `assets_for_module` and `asset_references_for_module` return a chunk in place of its members when that keeps the order of the lookup, and the members themselves otherwise. Pass `chunked: false` for the per-module stylesheets.
+
+      ```ruby
+      bundle.assets_for_module(["root.haml", "routes/+layout.haml", "routes/+page.haml"], type: :css)
+      bundle.assets_for_module("routes/+page.haml", type: :css, chunked: false)
+      ```
+
+      Only build mode creates chunks. A stylesheet with a source map comment stays out of chunks, and a stylesheet that keeps an external `@import` can only start one.
+
   %DocsSection{ title: "Serving Assets With Rack" }
     :markdown
       Add `klenod-rack` when a Rack application serves assets emitted by a production bundle. `Klenod::Rack::AssetApp` looks up browser paths in the loaded bundle and reads their bytes from the emitted assets directory:

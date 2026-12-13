@@ -50,6 +50,8 @@
 
       The same stylesheet should appear once in a rendered document. Routed frameworks can use route-scoped asset traversal to order stylesheets by graph dependencies. A Haml module's companion CSS is emitted after CSS imported by that module, so page or component styles can customize imported component styles.
 
+      A build can join the stylesheets of a page into [CSS chunks](/docs/assets) so the page makes fewer requests. A stylesheet emitted with a source map stays out of chunks, so chunking needs `source_maps: false` or the default `:development` in a build.
+
       CSS imported from JavaScript uses a separate graph module and emits an unscoped stylesheet asset for native browser CSS module imports:
 
       ```ts

@@ -137,7 +137,7 @@ module Klenod
               module_id,
               css_edit,
               :css,
-              {classes: classes, variables: css_result.variables},
+              {classes: classes, variables: css_result.variables, **chunk_metadata(result.metadata.fetch(:external_dependencies))},
               context
             )
             asset.url = context.asset_url(asset.output_path)
@@ -465,6 +465,8 @@ module Klenod
                   {type: (type == :css) ? :css_source_map : :"#{type}_source_map"}
                 )
               css = "#{css.chomp}\n/*# sourceMappingURL=#{File.basename(source_map_output_path)} */\n"
+              # The comment names the map of this file alone.
+              metadata = metadata.merge(chunk: false)
             end
 
             hash = Hashing.short(css)
@@ -482,6 +484,12 @@ module Klenod
               )
 
             [asset, source_map_asset]
+          end
+
+          # An `@import` only works before the other rules of a stylesheet,
+          # so a file that keeps one can only start a chunk.
+          def chunk_metadata(external_dependencies)
+            external_dependencies.empty? ? {} : {chunk: :head}
           end
 
           def source_map_for(source_map, module_id, context)
