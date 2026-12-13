@@ -734,6 +734,36 @@ class Klenod::Build::Plugins::CSSPlugin::Test < Minitest::Test
     end
   end
 
+  def test_css_with_a_namespace_stays_separate_from_chunks
+    Dir.mktmpdir do |dir|
+      File.write("#{dir}/before.css", ".before { color: red; }")
+      File.write("#{dir}/namespaced.css", '@namespace svg "http://www.w3.org/2000/svg"; svg|a { color: blue; }')
+      File.write("#{dir}/after.css", ".after { color: green; }")
+      File.write("#{dir}/last.css", ".last { color: purple; }")
+      File.write(
+        "#{dir}/entry.rb",
+        <<~RUBY
+          Before = import("./before.css")
+          Namespaced = import("./namespaced.css")
+          After = import("./after.css")
+          Last = import("./last.css")
+        RUBY
+      )
+
+      context = context_for(dir, mode: :build)
+      bundle = context.graph.bundle(entrypoints: ["entry"], asset_groups: [["entry.rb"]])
+      stylesheets = bundle.assets_for_module("entry.rb", type: :css)
+
+      assert_equal(%w[before.css namespaced.css chunk:css], stylesheets.map(&:logical_name))
+      assert_equal(false, stylesheets.fetch(1).metadata[:chunk])
+      assert_includes(context.asset(stylesheets.fetch(1).output_path).bytes, "@namespace svg")
+      assert_equal(
+        %w[after.css last.css],
+        stylesheets.fetch(2).metadata.fetch(:members).map { |path| bundle.asset(path).logical_name }
+      )
+    end
+  end
+
   def test_chunk_of_css_with_source_maps_gets_an_index_source_map
     Dir.mktmpdir do |dir|
       FileUtils.mkdir_p("#{dir}/styles")

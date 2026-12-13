@@ -38,7 +38,7 @@ module Klenod
             new(data.fetch("line"), data.fetch("column"))
         end
 
-        TransformResult = Data.define(:classes, :elements, :variables, :serialized_variables, :code, :source_map, :dependencies, :exports, :references) do
+        TransformResult = Data.define(:classes, :elements, :variables, :serialized_variables, :code, :source_map, :dependencies, :exports, :references, :has_namespace) do
           def self.from_ext(data) =
             new(
               classes: data.fetch("classes").transform_keys(&:to_sym),
@@ -49,7 +49,8 @@ module Klenod
               source_map: data.fetch("source_map"),
               dependencies: JSON.parse(data.fetch("dependencies")).map { dependency_from_ext(it) },
               exports: JSON.parse(data.fetch("exports")).transform_values { export_from_ext(it) },
-              references: JSON.parse(data.fetch("references")).transform_values { reference_from_ext(it) }
+              references: JSON.parse(data.fetch("references")).transform_values { reference_from_ext(it) },
+              has_namespace: data.fetch("has_namespace")
             )
 
           def self.dependency_from_ext(dep)
