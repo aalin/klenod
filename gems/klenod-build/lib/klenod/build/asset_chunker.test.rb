@@ -68,6 +68,28 @@ class Klenod::Build::AssetChunker::Test < Minitest::Test
     assert_equal([%w[layout home]], names(chunks))
   end
 
+  def test_rechecks_the_budget_for_already_queued_merges
+    first = asset(:first, bytes: "f" * 100)
+    second = asset(:second, bytes: "s" * 100)
+    first_extra = asset(:first_extra, bytes: "f" * 6)
+    second_extra = asset(:second_extra, bytes: "s" * 6)
+    separator = asset(:separator, metadata: {chunk: false})
+
+    chunks = chunk([[first, first_extra], [second, second_extra], [first, separator, second]], max_extra_bytes: 10)
+
+    assert_equal([%w[first first_extra]], names(chunks))
+  end
+
+  def test_updates_neighbors_when_groups_share_only_part_of_a_chunk
+    first = asset(:first, bytes: "f" * 10)
+    extra = asset(:extra, bytes: "x")
+    last = asset(:last, bytes: "l" * 10)
+
+    chunks = chunk([[first, extra, last], [first, last]], max_extra_bytes: 1)
+
+    assert_equal([%w[first extra last]], names(chunks))
+  end
+
   def test_a_head_asset_only_starts_a_chunk
     root, home = assets(:root, :home)
     fonts = asset(:fonts, metadata: {chunk: :head})

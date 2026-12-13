@@ -17,12 +17,61 @@ module Klenod
     class AssetChunker
       DEFAULT_MAX_EXTRA_BYTES = 4096
 
-      Chunk = Data.define(:members, :groups, :bytesize)
+      Chunk = Data.define(:members, :occurrences, :bytesize, :order, :placement)
+      Occurrence = Struct.new(:chunk, :previous, :following)
+
       Merge = Data.define(:first, :second, :extra_bytes_by_group, :shared_group_count) do
-        def cost
-          extra_bytes_by_group.values.sum.fdiv(shared_group_count)
+        def priority
+          [extra_bytes_by_group.values.sum.fdiv(shared_group_count), first.order, second.order]
         end
       end
+
+      class MergeQueue
+        def initialize
+          @entries = []
+        end
+
+        def push(merge)
+          entry = [merge.priority, merge]
+          index = @entries.length
+          while index.positive?
+            parent = (index - 1) / 2
+            break unless earlier?(entry, @entries[parent])
+
+            @entries[index] = @entries[parent]
+            index = parent
+          end
+          @entries[index] = entry
+        end
+
+        def pop
+          return if @entries.empty?
+
+          first = @entries.first
+          last = @entries.pop
+          return first.last if @entries.empty?
+
+          index = 0
+          while (left = index * 2 + 1) < @entries.length
+            right = left + 1
+            child = (right < @entries.length && earlier?(@entries[right], @entries[left])) ? right : left
+            break unless earlier?(@entries[child], last)
+
+            @entries[index] = @entries[child]
+            index = child
+          end
+          @entries[index] = last
+          first.last
+        end
+
+        private
+
+        def earlier?(first, second)
+          (first.first <=> second.first).negative?
+        end
+      end
+
+      private_constant :Chunk, :Occurrence, :Merge, :MergeQueue
 
       def initialize(sequences, max_extra_bytes: DEFAULT_MAX_EXTRA_BYTES)
         @sequences = sequences.map { |sequence| sequence.uniq(&:output_path) }
@@ -32,99 +81,98 @@ module Klenod
       # Arrays of two or more assets, each in the order to join them.
       def chunks
         chunks = initial_chunks
+        queue = MergeQueue.new
+        chunks.each { |chunk| enqueue_neighbors(chunk, queue, include_previous: false) }
         extra_bytes = Hash.new(0)
 
-        while (merge = best_merge(chunks, extra_bytes))
+        while (merge = queue.pop)
+          first = merge.first
+          second = merge.second
+          # A candidate can outlive an endpoint or the budget it was queued under.
+          next unless chunks[first.order].equal?(first) && chunks[second.order].equal?(second)
+          next if merge.extra_bytes_by_group.any? { |group, bytes| extra_bytes[group] + bytes > @max_extra_bytes }
+
           merge.extra_bytes_by_group.each { |group, bytes| extra_bytes[group] += bytes }
-          merged =
-            Chunk.new(
-              merge.first.members + merge.second.members,
-              merge.first.groups | merge.second.groups,
-              merge.first.bytesize + merge.second.bytesize
-            )
-          chunks = chunks.flat_map do |chunk|
-            if chunk.equal?(merge.first)
-              [merged]
-            elsif chunk.equal?(merge.second)
-              []
-            else
-              [chunk]
-            end
-          end
+          merged = merge_chunks(first, second)
+          chunks[first.order] = merged
+          chunks[second.order] = nil
+          enqueue_neighbors(merged, queue)
         end
 
-        chunks.map(&:members).select { |members| members.length > 1 }
+        # Flatten once so growing a chunk never copies its existing members.
+        chunks.filter_map { |chunk| chunk.members.flatten if chunk && chunk.members.is_a?(Array) }
       end
 
       private
 
       # One chunk per asset, in order of first appearance.
       def initial_chunks
-        groups_by_output_path = {}
-        assets = {}
+        chunks = {}
         @sequences.each_with_index do |sequence, group|
+          previous = nil
           sequence.each do |asset|
-            assets[asset.output_path] ||= asset
-            (groups_by_output_path[asset.output_path] ||= Set.new) << group
+            chunk = chunks[asset.output_path] ||= Chunk.new(asset, {}, asset.bytes.bytesize, chunks.length, asset.metadata[:chunk])
+            occurrence = Occurrence.new(chunk, previous)
+            chunk.occurrences[group] = occurrence
+            previous.following = occurrence if previous
+            previous = occurrence
           end
         end
+        chunks.values
+      end
 
-        assets.map do |output_path, asset|
-          Chunk.new([asset], groups_by_output_path.fetch(output_path), asset.bytes.bytesize)
+      def merge_chunks(first, second)
+        occurrences = second.occurrences.merge(first.occurrences)
+        merged = Chunk.new([first.members, second.members], occurrences, first.bytesize + second.bytesize, first.order, first.placement)
+
+        occurrences.each do |group, occurrence|
+          if first.occurrences.key?(group) && (old_second = second.occurrences[group])
+            following = old_second.following
+            occurrence.following = following
+            following.previous = occurrence if following
+          end
+          occurrence.chunk = merged
         end
+        merged
       end
 
-      def best_merge(chunks, extra_bytes)
-        order = {}.compare_by_identity
-        chunks.each_with_index { |chunk, index| order[chunk] = index }
-
-        adjacent_pairs(chunks)
-          .filter_map { |first, second| merge_for(first, second, extra_bytes) }
-          .min_by { |merge| [merge.cost, order.fetch(merge.first), order.fetch(merge.second)] }
-      end
-
-      # Pairs where the second chunk directly follows the first in every
-      # sequence that has both.
-      def adjacent_pairs(chunks)
-        chunk_sequences = chunk_sequences(chunks)
-        positions =
-          chunk_sequences.map do |chunk_sequence|
-            chunk_sequence.each_with_index.with_object({}.compare_by_identity) { |(chunk, index), result| result[chunk] = index }
-          end
-
-        chunk_sequences
-          .flat_map { |chunk_sequence| chunk_sequence.each_cons(2).to_a }
-          .uniq { |first, second| [first.object_id, second.object_id] }
-          .select do |first, second|
-            (first.groups & second.groups).all? do |group|
-              positions.fetch(group).fetch(second) == positions.fetch(group).fetch(first) + 1
-            end
-          end
-      end
-
-      # Each sequence as the chunks it loads, in order.
-      def chunk_sequences(chunks)
-        chunk_by_output_path = {}
-        chunks.each { |chunk| chunk.members.each { |asset| chunk_by_output_path[asset.output_path] = chunk } }
-
-        @sequences.map do |sequence|
-          sequence
-            .map { |asset| chunk_by_output_path.fetch(asset.output_path) }
-            .chunk_while { |previous, following| previous.equal?(following) }
-            .map(&:first)
+      # A contraction leaves the adjacency of all other pairs intact.
+      def enqueue_neighbors(chunk, queue, include_previous: true)
+        previous_chunks = {}.compare_by_identity
+        following_chunks = {}.compare_by_identity
+        chunk.occurrences.each_value do |occurrence|
+          previous_chunks[occurrence.previous.chunk] = true if include_previous && occurrence.previous
+          following_chunks[occurrence.following.chunk] = true if occurrence.following
+        end
+        previous_chunks.each_key do |previous|
+          merge = merge_for(previous, chunk)
+          queue.push(merge) if merge
+        end
+        following_chunks.each_key do |following|
+          merge = merge_for(chunk, following)
+          queue.push(merge) if merge
         end
       end
 
-      def merge_for(first, second, extra_bytes)
-        return nil if [*first.members, *second.members].any? { |asset| asset.metadata[:chunk] == false }
-        return nil if second.members.any? { |asset| asset.metadata[:chunk] == :head }
+      def merge_for(first, second)
+        return if first.placement == false || second.placement == false || second.placement == :head
 
+        shared_group_count = 0
         extra_bytes_by_group = {}
-        (first.groups - second.groups).each { |group| extra_bytes_by_group[group] = second.bytesize }
-        (second.groups - first.groups).each { |group| extra_bytes_by_group[group] = first.bytesize }
-        return nil if extra_bytes_by_group.any? { |group, bytes| extra_bytes[group] + bytes > @max_extra_bytes }
+        first.occurrences.each do |group, occurrence|
+          if (following = second.occurrences[group])
+            return nil unless occurrence.following.equal?(following)
 
-        Merge.new(first, second, extra_bytes_by_group, (first.groups & second.groups).length)
+            shared_group_count += 1
+          else
+            extra_bytes_by_group[group] = second.bytesize
+          end
+        end
+        second.occurrences.each_key do |group|
+          extra_bytes_by_group[group] = first.bytesize unless first.occurrences.key?(group)
+        end
+
+        Merge.new(first, second, extra_bytes_by_group, shared_group_count)
       end
     end
   end
