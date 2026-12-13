@@ -15,7 +15,7 @@ module Klenod
     # The plugin that emits an asset can set `metadata[:chunk]` to `false` to
     # keep it out of chunks, or to `:head` when it may only start one.
     class AssetChunker
-      DEFAULT_MAX_EXTRA_BYTES = 1024
+      DEFAULT_MAX_EXTRA_BYTES = 4096
 
       Chunk = Data.define(:members, :groups, :bytesize)
       Merge = Data.define(:first, :second, :extra_bytes_by_group, :shared_group_count) do
