@@ -1368,6 +1368,32 @@ class Klenod::Build::Context::Test < Minitest::Test
     end
   end
 
+  def test_build_lets_a_plugin_join_the_assets_of_a_chunk
+    joiner =
+      Class.new(Klenod::Build::Plugin) do
+        def join_assets(assets, type, _context)
+          return nil unless type == :css
+
+          note = Klenod::Build::Asset.new("chunk:css", "note", "/chunk.note.txt", nil, assets.map(&:logical_name).join(","), "text/plain", {type: :css_chunk_note})
+          Klenod::Build::JoinedAssets.new(bytes: "joined #{assets.length}", assets: [note])
+        end
+      end
+
+    Dir.mktmpdir do |dir|
+      write_chunked_css_app(dir)
+      assets_dir = "#{dir}/dist/public"
+
+      context = Klenod::Build::Context.new(source_dir: dir, mode: :build, plugins: [joiner.new, *plugins_with_css])
+      bundle = context.build(entrypoints: ["entry"], output: "#{dir}/dist/klenod.bundle", assets_dir: assets_dir, asset_groups: [["layout.rb"]])
+      chunk = bundle.assets_for_module("layout.rb", type: :css).fetch(0)
+
+      assert_equal(:css_chunk, chunk.metadata[:type])
+      assert_equal("joined 2", File.binread(File.join(assets_dir, chunk.output_path.delete_prefix("/"))))
+      assert_equal(:css_chunk_note, bundle.asset("/chunk.note.txt").metadata[:type])
+      assert_equal("styles/reset.css,styles/layout.css", File.binread("#{assets_dir}/chunk.note.txt"))
+    end
+  end
+
   def test_build_without_asset_groups_emits_no_chunks
     Dir.mktmpdir do |dir|
       write_chunked_css_app(dir)

@@ -13,6 +13,7 @@ require_relative "source_error"
 require_relative "graph/invalidator"
 require_relative "hashing"
 require_relative "invalidation_result"
+require_relative "joined_assets"
 require_relative "load_result"
 require_relative "module_id"
 require_relative "module_record"
@@ -157,7 +158,8 @@ module Klenod
       # Joins assets of one type into chunks, so a page loads fewer files.
       # Each group lists the modules one page loads its assets for, and the
       # modules must already be collected. The chunks are added to the assets
-      # and replace the earlier chunks of that type. Only build mode chunks.
+      # and replace the earlier chunks of that type, together with any assets
+      # a plugin emits beside them. Only build mode chunks.
       def chunk_assets(groups:, type: :css, max_extra_bytes: AssetChunker::DEFAULT_MAX_EXTRA_BYTES)
         @chunk_assets.delete(type)
         return [] unless mode == :build
@@ -165,7 +167,7 @@ module Klenod
         sequences = groups.map { |group| assets_for_module(group, type: type) }
         @chunk_assets[type] =
           with_async_task do
-            AssetChunker.new(sequences, max_extra_bytes: max_extra_bytes).chunks.map { |members| chunk_asset(members, type) }
+            AssetChunker.new(sequences, max_extra_bytes: max_extra_bytes).chunks.flat_map { |members| chunk_assets_for(members, type) }
           end
       end
 
@@ -628,21 +630,33 @@ module Klenod
         end
       end
 
-      def chunk_asset(members, type)
-        bytes = members.map { |asset| asset.bytes.chomp }.join("\n")
-        hash = Hashing.short(bytes)
+      # The chunk, followed by the assets a plugin emits beside it.
+      def chunk_assets_for(members, type)
+        joined = join_assets(members, type)
+        hash = Hashing.short(joined.bytes)
         output_path = "/chunk.#{hash}#{File.extname(members.first.output_path)}"
+        chunk =
+          Asset.new(
+            "chunk:#{type}",
+            hash,
+            output_path,
+            nil,
+            joined.bytes,
+            members.first.content_type,
+            {type: :"#{type}_chunk", members: members.map(&:output_path)},
+            url: asset_url(output_path)
+          )
 
-        Asset.new(
-          "chunk:#{type}",
-          hash,
-          output_path,
-          nil,
-          bytes,
-          members.first.content_type,
-          {type: :"#{type}_chunk", members: members.map(&:output_path)},
-          url: asset_url(output_path)
-        )
+        [chunk, *joined.assets]
+      end
+
+      def join_assets(members, type)
+        @plugins.each do |plugin|
+          joined = plugin.join_assets(members, type, self)
+          return joined if joined
+        end
+
+        JoinedAssets.new(bytes: members.map { |asset| asset.bytes.chomp }.join("\n"))
       end
 
       def skip_asset_dependency?(resolved_dependency, type:)

@@ -92,6 +92,7 @@ All plugins inherit from `Klenod::Build::Plugin`. Override only the hooks that y
 | `import_value(resolved_dependency, record, context)` | Supply the development import value. | Return a Ruby value or `nil`. |
 | `runtime_import_value(resolved_dependency, record, context)` | Supply the production import value. | Return serializable data, an instruction, or `nil`. |
 | `invalidate_module_ids(paths, context)` | Add modules to a development update. | Return an array of module IDs. |
+| `join_assets(assets, type, context)` | Join the assets of one chunk in a build. | Return a `Klenod::Build::JoinedAssets` or `nil`. |
 
 Klenod calls `resolve` and `load` in plugin order. It stops when a plugin returns a non-`nil` result.
 

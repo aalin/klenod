@@ -35,6 +35,7 @@ Plugin hooks run during different phases:
 - `import_value(resolved_dependency, record, context)` supplies the value that an evaluated module receives during development.
 - `runtime_import_value(resolved_dependency, record, context)` supplies the value that Klenod serializes in a runtime bundle.
 - `invalidate_module_ids(paths, context)` supplies more module IDs to invalidate after source paths change.
+- `join_assets(assets, type, context)` joins the assets of one chunk when a build chunks assets. It returns a `Klenod::Build::JoinedAssets` with the chunk's bytes and any assets to emit beside it, or `nil` for the default, which joins the bytes with newlines.
 
 The `resolve`, `load`, `transform`, and `finalize` hooks collect the graph. These hooks must not require evaluated application exports.
 

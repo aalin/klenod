@@ -136,6 +136,7 @@ Development invalidation must preserve that split:
 - `resolve`, `load`, `transform`, and `finalize` are collection-time hooks.
 - `import_value` supplies live development/evaluation values.
 - `runtime_import_value` supplies serializable bundle values or runtime instructions.
+- `join_assets` joins the assets of one chunk in a build. Format knowledge, such as source map comments, belongs there and not in `AssetChunker`.
 - Collection and runtime serialization must not depend on evaluated application exports.
 - Plugin `load` and `transform` hooks can overlap across sibling dependencies; avoid unguarded shared mutable state.
 - When `context.analysis?` is true, keep the record shape but skip network fetches, whole-file hashing, compilation, and asset bytes. The language server collects graphs this way.

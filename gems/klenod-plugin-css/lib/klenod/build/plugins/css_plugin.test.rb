@@ -734,15 +734,57 @@ class Klenod::Build::Plugins::CSSPlugin::Test < Minitest::Test
     end
   end
 
-  def test_css_with_a_source_map_stays_out_of_chunks
+  def test_chunk_of_css_with_source_maps_gets_an_index_source_map
     Dir.mktmpdir do |dir|
       FileUtils.mkdir_p("#{dir}/styles")
-      File.write("#{dir}/styles/home.css", ".title { color: red; }\n")
+      File.write("#{dir}/styles/reset.css", ".reset { margin: 0; }\n")
+      File.write("#{dir}/styles/home.css", "\n\n.home { color: red; }\n")
+      File.write("#{dir}/entry.rb", "Reset = import(\"styles/reset.css\")\nHome = import(\"styles/home.css\")\n")
 
       context = context_for(dir, mode: :build, css_plugin: Klenod::Build::Plugins::CSSPlugin.new(source_maps: true))
-      css_asset = context.collect("styles/home.css").record.assets.find { |asset| asset.metadata[:type] == :css }
+      bundle = context.graph.bundle(entrypoints: ["entry"], asset_groups: [["entry.rb"]])
+      chunk = context.asset(bundle.assets_for_module("entry.rb", type: :css).fetch(0).output_path)
+      map_asset = context.assets.values.find { |asset| asset.metadata[:type] == :css_chunk_source_map }
+      members = chunk.metadata.fetch(:members).map { |output_path| context.asset(output_path) }
+      index_map = JSON.parse(map_asset.bytes)
+      sections = index_map.fetch("sections")
+      lines = chunk.bytes.lines(chomp: true)
 
-      assert_equal(false, css_asset.metadata[:chunk])
+      assert_equal(:css_chunk, chunk.metadata[:type])
+      assert_equal(%w[styles/reset.css styles/home.css], members.map(&:logical_name))
+      assert_equal(1, chunk.bytes.scan("sourceMappingURL").length)
+      assert_equal("/*# sourceMappingURL=#{File.basename(map_asset.output_path)} */", lines.last)
+      assert_match(%r{\A/chunk\.[a-f0-9]{16}\.css\.map\z}, map_asset.output_path)
+      assert(bundle.assets.key?(map_asset.output_path))
+      assert_equal(3, index_map.fetch("version"))
+      assert_equal([["styles/reset.css"], ["styles/home.css"]], sections.map { |section| section.fetch("map").fetch("sources") })
+      assert_equal([0, 1], sections.map { |section| section.fetch("offset").fetch("line") })
+      assert_equal([0, 0], sections.map { |section| section.fetch("offset").fetch("column") })
+
+      home_line = sections.fetch(1).fetch("offset").fetch("line")
+      home_map = Klenod::Build::SourceMap::Map.parse(JSON.generate(sections.fetch(1).fetch("map")))
+      home_segment = home_map.segments.find(&:mapped?)
+
+      assert_includes(lines.fetch(home_line + home_segment.generated_line), "home")
+      assert_equal(2, home_segment.original_line)
+      members.each { |member| assert_includes(member.bytes, "sourceMappingURL=#{File.basename(member.metadata.fetch(:source_map_path))}") }
+    end
+  end
+
+  def test_chunk_of_css_without_source_maps_has_no_source_map
+    Dir.mktmpdir do |dir|
+      FileUtils.mkdir_p("#{dir}/styles")
+      File.write("#{dir}/styles/reset.css", ".reset { margin: 0; }\n")
+      File.write("#{dir}/styles/home.css", ".home { color: red; }\n")
+      File.write("#{dir}/entry.rb", "Reset = import(\"styles/reset.css\")\nHome = import(\"styles/home.css\")\n")
+
+      context = context_for(dir, mode: :build)
+      bundle = context.graph.bundle(entrypoints: ["entry"], asset_groups: [["entry.rb"]])
+      chunk = context.asset(bundle.assets_for_module("entry.rb", type: :css).fetch(0).output_path)
+
+      assert_equal(:css_chunk, chunk.metadata[:type])
+      refute_includes(chunk.bytes, "sourceMappingURL")
+      assert_empty(context.assets.values.select { |asset| asset.metadata[:type] == :css_chunk_source_map })
     end
   end
 

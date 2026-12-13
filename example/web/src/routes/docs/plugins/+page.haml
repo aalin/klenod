@@ -28,6 +28,7 @@
       - `finalize(module_id, result, resolved_dependencies, dependency_records, context)` to adjust a transform after eager dependency records are collected.
       - `import_value(resolved_dependency, record, context)` to provide development-time import values.
       - `runtime_import_value(resolved_dependency, record, context)` to provide serialized bundle import values.
+      - `join_assets(assets, type, context)` to join the assets of one [chunk](/docs/assets) in a build. Return a `Klenod::Build::JoinedAssets` with the chunk's bytes and any assets to emit beside it, such as a source map, or `nil` for the default join.
 
       `resolve`, `load`, `transform`, and `finalize` are collection-time hooks. They must not depend on evaluated app exports. `runtime_import_value` must return serializable values or runtime instructions.
 
