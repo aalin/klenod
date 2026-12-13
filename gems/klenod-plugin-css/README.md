@@ -27,6 +27,13 @@ Klenod::Build::Plugins::CSSPlugin.new(
 - `variable_pattern:` controls generated local variable names; the leading
   `--` is added automatically.
 
+## Chunks
+
+A build joins the stylesheets each page loads into chunks when
+`Context#build` receives `asset_groups:`. A stylesheet emitted with a source
+map stays out of chunks, and a stylesheet that keeps an external `@import`
+can only start one.
+
 ## Local CSS variables
 
 CSS custom properties remain global by default. When

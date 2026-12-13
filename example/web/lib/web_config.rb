@@ -9,6 +9,7 @@ require "uri"
 module Example
   module WebConfig
     APP_ROOT = File.expand_path("..", __dir__)
+    ROOT_MODULE_ID = "app:/root.haml"
 
     module_function
 
@@ -23,6 +24,15 @@ module Example
         base: (mode == :development) ? "/.assets/" : "https://assets.klenod.dev/",
         base_dir: APP_ROOT
       )
+    end
+
+    # The modules each page loads assets for, so a build can join their CSS
+    # into chunks. Every page renders the document shell first.
+    def asset_groups(config)
+      config
+        .plugins
+        .grep(Klenod::Build::Plugins::RouterPlugin::Plugin)
+        .flat_map { |router| router.asset_groups(source_dir: config.source_path, prefix: [ROOT_MODULE_ID]) }
     end
 
     def plugins

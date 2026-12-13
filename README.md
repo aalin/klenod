@@ -271,6 +271,17 @@ bundle.assets_for("styles/home.css")
 bundle.assets_for_module("pages/server.rb", type: :css)
 ```
 
+A build can join the stylesheets each page loads into chunks. Pass one array of module ids per page as `asset_groups:`; the bundle's module lookups then return a chunk in place of the stylesheets it contains, and `chunked: false` returns the per-module stylesheets.
+
+```ruby
+context.build(
+  entrypoints: ["entrypoint"],
+  output: "dist/klenod.bundle",
+  assets_dir: "dist/public",
+  asset_groups: router.asset_groups(source_dir: "src", prefix: ["app:/root.haml"])
+)
+```
+
 Import query parameters configure one import. They do not change the logical name.
 
 ```ruby

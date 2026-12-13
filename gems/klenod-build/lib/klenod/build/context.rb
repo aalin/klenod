@@ -171,16 +171,18 @@ module Klenod
         LoadedModule.new(self, record_or_module_id.respond_to?(:id) ? record_or_module_id.id : record_or_module_id)
       end
 
-      def build(entrypoints:, output:, assets_dir: nil)
-        bundle = @graph.bundle(entrypoints: entrypoints)
+      # `asset_groups` lists, for each page, the modules whose assets it
+      # loads. Giving it joins their CSS assets into chunks.
+      def build(entrypoints:, output:, assets_dir: nil, asset_groups: nil, max_extra_bytes: AssetChunker::DEFAULT_MAX_EXTRA_BYTES)
+        bundle = @graph.bundle(entrypoints: entrypoints, asset_groups: asset_groups, max_extra_bytes: max_extra_bytes)
         assets_dir ? write_assets(assets_dir) : wait_for_assets
         FileUtils.mkdir_p(File.dirname(output))
         File.binwrite(output, Runtime::BundleFormat.dump(bundle))
         bundle
       end
 
-      def build_executable(entrypoints:, output:, assets_dir: nil)
-        bundle = @graph.bundle(entrypoints: entrypoints)
+      def build_executable(entrypoints:, output:, assets_dir: nil, asset_groups: nil, max_extra_bytes: AssetChunker::DEFAULT_MAX_EXTRA_BYTES)
+        bundle = @graph.bundle(entrypoints: entrypoints, asset_groups: asset_groups, max_extra_bytes: max_extra_bytes)
         assets_dir ? write_assets(assets_dir) : wait_for_assets
         FileUtils.mkdir_p(File.dirname(output))
         File.binwrite(output, executable_bundle_source + Runtime::BundleFormat.dump(bundle))
@@ -240,6 +242,10 @@ module Klenod
 
       def asset_references_for_module(record_or_module_id, type: nil, content_type: nil, recursive: true)
         @graph.asset_references_for_module(module_refs_for_assets(record_or_module_id), type: type, content_type: content_type, recursive: recursive)
+      end
+
+      def chunk_assets(groups:, type: :css, max_extra_bytes: AssetChunker::DEFAULT_MAX_EXTRA_BYTES)
+        @graph.chunk_assets(groups: groups.map { |group| module_refs_for_assets(group) }, type: type, max_extra_bytes: max_extra_bytes)
       end
 
       def each_asset(&block)

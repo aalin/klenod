@@ -137,6 +137,30 @@ class Klenod::Build::Plugins::RouterPlugin::Test < Minitest::Test
     end
   end
 
+  def test_asset_groups_list_the_modules_each_view_renders
+    Dir.mktmpdir do |dir|
+      FileUtils.mkdir_p("#{dir}/pages/demo")
+      FileUtils.mkdir_p("#{dir}/pages/api")
+      File.write("#{dir}/pages/+layout.rb", "")
+      File.write("#{dir}/pages/+page.rb", "")
+      File.write("#{dir}/pages/+not-found.rb", "")
+      File.write("#{dir}/pages/demo/+layout.rb", "")
+      File.write("#{dir}/pages/demo/+page.rb", "")
+      File.write("#{dir}/pages/api/+route.rb", "")
+
+      groups = RouterPlugin.new.asset_groups(source_dir: dir, prefix: ["root.rb"])
+
+      assert_equal(
+        [
+          ["root.rb", "pages/+layout.rb", "pages/+page.rb"],
+          ["root.rb", "pages/+layout.rb", "pages/demo/+layout.rb", "pages/demo/+page.rb"],
+          ["root.rb", "pages/+layout.rb", "pages/+not-found.rb"]
+        ],
+        groups.map { |group| group.map { |module_id| module_id.respond_to?(:path) ? module_id.path : module_id } }
+      )
+    end
+  end
+
   def test_missing_pages_directory_returns_no_routes
     Dir.mktmpdir do |dir|
       assert_equal([], RouterPlugin.new.discover(source_dir: dir).routes)

@@ -5,6 +5,8 @@ require "async"
 
 require "klenod/runtime/mod"
 require "klenod/runtime/bundle"
+require_relative "asset"
+require_relative "asset_chunker"
 require_relative "asset_generation_queue"
 require_relative "errors"
 require_relative "source_error"
@@ -95,6 +97,7 @@ module Klenod
         @source_overrides = {}
         @dependents = {}
         @outdated_module_ids = Set.new
+        @chunk_assets = {}
       end
 
       # Analysis mode collects the graph for tooling such as the language
@@ -117,7 +120,9 @@ module Klenod
         collect_module(resolved.module_id)
       end
 
-      def bundle(entrypoints:)
+      # `asset_groups` lists, for each page, the modules whose assets it
+      # loads. Giving it joins their CSS assets into chunks.
+      def bundle(entrypoints:, asset_groups: nil, max_extra_bytes: AssetChunker::DEFAULT_MAX_EXTRA_BYTES)
         loaded_entrypoints =
           @profiler.measure(:entrypoints, count: entrypoints.length) do
             entrypoints.to_h do |entrypoint|
@@ -127,6 +132,9 @@ module Klenod
             end
           end
         @profiler.measure(:runtime_dependencies) { collect_all_runtime_dependencies }
+        if asset_groups
+          @profiler.measure(:chunk_assets) { chunk_assets(groups: asset_groups, max_extra_bytes: max_extra_bytes) }
+        end
 
         @profiler.measure(:bundle_specs) do
           Runtime::Bundle.new(
@@ -140,7 +148,25 @@ module Klenod
       end
 
       def assets
-        @records.values.select { |record| record.status == :loaded }.flat_map(&:assets).to_h { |asset| [asset.output_path, asset] }
+        [
+          *@records.values.select { |record| record.status == :loaded }.flat_map(&:assets),
+          *@chunk_assets.values.flatten
+        ].to_h { |asset| [asset.output_path, asset] }
+      end
+
+      # Joins assets of one type into chunks, so a page loads fewer files.
+      # Each group lists the modules one page loads its assets for, and the
+      # modules must already be collected. The chunks are added to the assets
+      # and replace the earlier chunks of that type. Only build mode chunks.
+      def chunk_assets(groups:, type: :css, max_extra_bytes: AssetChunker::DEFAULT_MAX_EXTRA_BYTES)
+        @chunk_assets.delete(type)
+        return [] unless mode == :build
+
+        sequences = groups.map { |group| assets_for_module(group, type: type) }
+        @chunk_assets[type] =
+          with_async_task do
+            AssetChunker.new(sequences, max_extra_bytes: max_extra_bytes).chunks.map { |members| chunk_asset(members, type) }
+          end
       end
 
       def asset(output_path)
@@ -602,6 +628,23 @@ module Klenod
         end
       end
 
+      def chunk_asset(members, type)
+        bytes = members.map { |asset| asset.bytes.chomp }.join("\n")
+        hash = Hashing.short(bytes)
+        output_path = "/chunk.#{hash}#{File.extname(members.first.output_path)}"
+
+        Asset.new(
+          "chunk:#{type}",
+          hash,
+          output_path,
+          nil,
+          bytes,
+          members.first.content_type,
+          {type: :"#{type}_chunk", members: members.map(&:output_path)},
+          url: asset_url(output_path)
+        )
+      end
+
       def skip_asset_dependency?(resolved_dependency, type:)
         type == :css &&
           resolved_dependency.module_id.extname == ".css" &&
@@ -960,7 +1003,7 @@ module Klenod
       end
 
       def runtime_asset_specs
-        @records.values.flat_map(&:assets).to_h do |asset|
+        [*@records.values.flat_map(&:assets), *@chunk_assets.values.flatten].to_h do |asset|
           [
             asset.output_path,
             Runtime::AssetSpec.new(

@@ -3,6 +3,7 @@
 require "digest"
 
 require_relative "asset_url"
+require_relative "asset_chunks"
 
 module Klenod
   module Runtime
@@ -125,24 +126,30 @@ module Klenod
         @assets.values.select { |asset| asset.logical_name == logical_name.to_s }
       end
 
-      def assets_for_module(module_ref, type: nil, content_type: nil, recursive: true)
-        asset_references_for_module(module_ref, type: type, content_type: content_type, recursive: recursive)
+      def assets_for_module(module_ref, type: nil, content_type: nil, recursive: true, chunked: true)
+        asset_references_for_module(module_ref, type: type, content_type: content_type, recursive: recursive, chunked: chunked)
           .map(&:asset)
       end
 
-      def asset_references_for_module(module_ref, type: nil, content_type: nil, recursive: true)
+      # A recursive lookup returns chunks in place of the assets they contain
+      # when the bundle was built with chunks. Pass `chunked: false` for the
+      # assets each module emitted.
+      def asset_references_for_module(module_ref, type: nil, content_type: nil, recursive: true, chunked: true)
         seen_assets = {}
-        module_ids_for_assets(module_ref, recursive: recursive)
-          .each_with_index
-          .flat_map do |module_id, index|
-            assets_for_runtime_module(module_id).filter_map do |asset|
-              next unless asset_matches?(asset, type: type, content_type: content_type)
-              next if seen_assets.key?(asset.output_path)
+        references =
+          module_ids_for_assets(module_ref, recursive: recursive)
+            .each_with_index
+            .flat_map do |module_id, index|
+              assets_for_runtime_module(module_id).filter_map do |asset|
+                next unless asset_matches?(asset, type: type, content_type: content_type)
+                next if seen_assets.key?(asset.output_path)
 
-              seen_assets[asset.output_path] = true
-              AssetReference.new(index:, asset:)
+                seen_assets[asset.output_path] = true
+                AssetReference.new(index:, asset:)
+              end
             end
-          end
+
+        (chunked && recursive) ? asset_chunks.apply(references) : references
       end
 
       def each_asset(&block)
@@ -192,6 +199,10 @@ module Klenod
       end
 
       private
+
+      def asset_chunks
+        @asset_chunks ||= AssetChunks.new(@assets.each_value)
+      end
 
       def bind_asset_urls(assets)
         assets.to_h do |output_path, asset|

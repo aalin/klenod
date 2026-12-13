@@ -2200,6 +2200,38 @@ class Klenod::ExampleTest < Minitest::Test
     end
   end
 
+  def test_example_app_build_joins_route_css_into_chunks
+    config = with_env("KLENOD_EXAMPLE_FAKE_GOOGLE_FONTS" => "1") { Example::WebConfig.build_config(mode: :build) }
+
+    Dir.mktmpdir do |dir|
+      output = "#{dir}/klenod.bundle"
+      groups = Example::WebConfig.asset_groups(config)
+      config.context.build(entrypoints: config.entrypoints, output: output, assets_dir: "#{dir}/public", asset_groups: groups)
+      loaded = Klenod::Runtime.load_bundle(output, source_root: "/app/src")
+      page = loaded.exports(config.entrypoints.fetch(0))
+      status, _headers, body = with_env("RACK_ENV" => "production") { page.call(request("/docs"), loaded) }
+      stylesheets = head_html(body.join).scan(/<link[^>]+rel="stylesheet"[^>]*>/)
+
+      assert_equal(200, status)
+      assert(stylesheets.any? { it.include?("/chunk.") }, "Expected the page to load a CSS chunk")
+
+      groups.each do |group|
+        unchunked = loaded.assets_for_module(group, type: :css, chunked: false).map(&:output_path)
+        chunked = loaded.assets_for_module(group, type: :css)
+        served = chunked.flat_map { |asset| asset.metadata.fetch(:members) { [asset.output_path] } }
+
+        assert_operator(chunked.length, :<=, unchunked.length)
+        assert_equal(unchunked, served & unchunked, "Expected chunks to keep the CSS order of #{group.last}")
+        chunked.select { it.metadata[:type] == :css_chunk }.each do |chunk|
+          bytes = File.binread(File.join(dir, "public", chunk.output_path.delete_prefix("/")))
+          members = chunk.metadata.fetch(:members).map { File.binread(File.join(dir, "public", it.delete_prefix("/"))).chomp }
+
+          assert_equal(members.join("\n"), bytes)
+        end
+      end
+    end
+  end
+
   private
 
   def navigation_html(html)

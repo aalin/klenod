@@ -1339,6 +1339,59 @@ class Klenod::Build::Context::Test < Minitest::Test
     end
   end
 
+  def test_build_joins_css_assets_into_chunks_for_asset_groups
+    Dir.mktmpdir do |dir|
+      write_chunked_css_app(dir)
+      assets_dir = "#{dir}/dist/public"
+      groups = [["layout.rb", "home.rb"], ["layout.rb", "about.rb"]]
+
+      context = context_with_css(dir, mode: :build)
+      bundle = context.build(entrypoints: ["entry"], output: "#{dir}/dist/klenod.bundle", assets_dir: assets_dir, asset_groups: groups, max_extra_bytes: 0)
+      unchunked = bundle.assets_for_module(groups.fetch(0), type: :css, chunked: false)
+      chunked = bundle.assets_for_module(groups.fetch(0), type: :css)
+      chunk = chunked.fetch(0)
+
+      assert_equal(%w[styles/reset.css styles/layout.css styles/card.css styles/home.css], unchunked.map(&:logical_name))
+      assert_equal([:css_chunk, :css_chunk], chunked.map { |asset| asset.metadata[:type] })
+      assert_equal(unchunked.first(2).map(&:output_path), chunk.metadata.fetch(:members))
+      assert_equal(unchunked.last(2).map(&:output_path), chunked.fetch(1).metadata.fetch(:members))
+      assert_match(%r{\A/chunk\.[a-f0-9]{16}\.css\z}, chunk.output_path)
+      assert_equal(
+        unchunked.first(2).map { |asset| context.asset(asset.output_path).bytes }.join("\n"),
+        File.binread(File.join(assets_dir, chunk.output_path.delete_prefix("/")))
+      )
+      assert_equal(
+        [chunk.output_path, bundle.assets_for_module("about.rb", type: :css, chunked: false).fetch(0).output_path],
+        bundle.assets_for_module(groups.fetch(1), type: :css).map(&:output_path)
+      )
+      unchunked.each { |asset| assert(File.file?(File.join(assets_dir, asset.output_path.delete_prefix("/")))) }
+    end
+  end
+
+  def test_build_without_asset_groups_emits_no_chunks
+    Dir.mktmpdir do |dir|
+      write_chunked_css_app(dir)
+
+      context = context_with_css(dir, mode: :build)
+      bundle = context.build(entrypoints: ["entry"], output: "#{dir}/dist/klenod.bundle")
+
+      assert_empty(bundle.assets.values.select { |asset| asset.metadata[:type] == :css_chunk })
+    end
+  end
+
+  def test_chunk_assets_only_chunks_in_build_mode
+    Dir.mktmpdir do |dir|
+      write_chunked_css_app(dir)
+
+      context = context_with_css(dir)
+      context.collect("layout.rb")
+      context.collect("home.rb")
+
+      assert_equal([], context.chunk_assets(groups: [["layout.rb", "home.rb"]]))
+      assert_empty(context.assets.values.select { |asset| asset.metadata[:type] == :css_chunk })
+    end
+  end
+
   def test_build_collects_graph_without_evaluating_entrypoint_modules
     Dir.mktmpdir do |dir|
       output = "#{dir}/dist/klenod.bundle"
@@ -2234,6 +2287,19 @@ class Klenod::Build::Context::Test < Minitest::Test
       *plugins,
       Klenod::Build::Plugins::CSSPlugin.new
     ]
+  end
+
+  def write_chunked_css_app(dir)
+    FileUtils.mkdir_p("#{dir}/styles")
+    File.write("#{dir}/styles/reset.css", ".reset { margin: 0; }\n")
+    File.write("#{dir}/styles/layout.css", ".layout { color: red; }\n")
+    File.write("#{dir}/styles/card.css", ".card { color: green; }\n")
+    File.write("#{dir}/styles/home.css", ".home { color: blue; }\n")
+    File.write("#{dir}/styles/about.css", ".about { color: black; }\n")
+    File.write("#{dir}/layout.rb", "Reset = import(\"styles/reset.css\")\nStyles = import(\"styles/layout.css\")\n")
+    File.write("#{dir}/home.rb", "Card = import(\"styles/card.css\")\nStyles = import(\"styles/home.css\")\n")
+    File.write("#{dir}/about.rb", "Styles = import(\"styles/about.css\")\n")
+    File.write("#{dir}/entry.rb", "Layout = lazy_import(\"./layout\")\nHome = lazy_import(\"./home\")\nAbout = lazy_import(\"./about\")\n")
   end
 
   def context_with_css(dir, mode: :development)

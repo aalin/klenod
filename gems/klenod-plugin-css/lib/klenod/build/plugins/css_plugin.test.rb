@@ -721,6 +721,31 @@ class Klenod::Build::Plugins::CSSPlugin::Test < Minitest::Test
     end
   end
 
+  def test_css_with_an_external_import_can_only_start_a_chunk
+    Dir.mktmpdir do |dir|
+      FileUtils.mkdir_p("#{dir}/styles")
+      File.write("#{dir}/styles/fonts.css", "@import url(\"https://fonts.example/css2?family=Inter\");\n.title { color: red; }\n")
+      File.write("#{dir}/styles/home.css", ".title { color: red; }\n")
+
+      context = context_for(dir, mode: :build)
+
+      assert_equal(:head, context.collect("styles/fonts.css").record.assets.fetch(0).metadata[:chunk])
+      refute(context.collect("styles/home.css").record.assets.fetch(0).metadata.key?(:chunk))
+    end
+  end
+
+  def test_css_with_a_source_map_stays_out_of_chunks
+    Dir.mktmpdir do |dir|
+      FileUtils.mkdir_p("#{dir}/styles")
+      File.write("#{dir}/styles/home.css", ".title { color: red; }\n")
+
+      context = context_for(dir, mode: :build, css_plugin: Klenod::Build::Plugins::CSSPlugin.new(source_maps: true))
+      css_asset = context.collect("styles/home.css").record.assets.find { |asset| asset.metadata[:type] == :css }
+
+      assert_equal(false, css_asset.metadata[:chunk])
+    end
+  end
+
   def test_css_source_maps_can_be_disabled
     Dir.mktmpdir do |dir|
       FileUtils.mkdir_p("#{dir}/styles")

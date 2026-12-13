@@ -162,6 +162,16 @@ Runtime asset specs keep serializable metadata and their build-time URL only. De
 
 `asset_references_for_module(...)` attaches a graph traversal `index` to each returned asset. The example web app writes this as `data-index` on stylesheet links.
 
+### Asset chunks
+
+`Context#build(asset_groups:)` joins CSS assets into chunks. Each group is the array of route roots one page looks its assets up with, and `RouterPlugin#asset_groups` lists them for filesystem routes.
+
+- `Klenod::Build::AssetChunker` plans the chunks from the per-group asset order. It joins two assets only when one directly follows the other in every group that has both, so no page's order changes. Joins across different sets of groups are limited by `max_extra_bytes` per group.
+- A chunk is one more asset with `metadata[:members]`, the output paths it joins. The per-module assets stay in the bundle.
+- `Klenod::Runtime::AssetChunks` applies chunks to a recursive module lookup. It uses a chunk only when its members are adjacent and in chunk order in that lookup, and returns the members otherwise. Lookups the build did not plan for are therefore still ordered correctly.
+- A plugin keeps an asset out of chunks with `metadata[:chunk] = false`, or sets `:head` when the asset may only start a chunk.
+- Only build mode creates chunks.
+
 ## CSS
 
 The CSS plugin transforms CSS through `mayu-css` and emits browser stylesheet assets.
