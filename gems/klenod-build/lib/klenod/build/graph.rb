@@ -135,6 +135,8 @@ module Klenod
         @profiler.measure(:runtime_dependencies) { collect_all_runtime_dependencies }
         if asset_groups
           @profiler.measure(:chunk_assets) { chunk_assets(groups: asset_groups, max_extra_bytes: max_extra_bytes) }
+        else
+          @chunk_assets.delete(:css)
         end
 
         @profiler.measure(:bundle_specs) do
