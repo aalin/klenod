@@ -423,12 +423,14 @@ class Klenod::Build::Plugins::MarkdownPlugin::Test < Minitest::Test
   def counting_compiles(compiled)
     compiler = Klenod::Build::Plugins::MarkdownCompiler
     original = compiler.instance_method(:compile)
+    compiler.remove_method(:compile)
     compiler.define_method(:compile) do |source, **options|
       compiled << source
       original.bind_call(self, source, **options)
     end
     yield
   ensure
+    compiler.remove_method(:compile)
     compiler.define_method(:compile, original)
   end
 

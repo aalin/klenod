@@ -70,10 +70,12 @@ class Klenod::Build::Plugins::MarkdownCache::Test < Minitest::Test
       cache.fetch("/site/post.md", "H", "text") { "first" }
       singleton = Klenod::Build::Plugins::MarkdownCache.singleton_class
       original = Klenod::Build::Plugins::MarkdownCache.method(:compiler_key)
+      singleton.remove_method(:compiler_key)
       singleton.define_method(:compiler_key) { "another compiler" }
 
       assert_equal("second", cache.fetch("/site/post.md", "H", "text") { "second" })
     ensure
+      singleton.remove_method(:compiler_key)
       singleton.define_method(:compiler_key, original)
     end
   end
