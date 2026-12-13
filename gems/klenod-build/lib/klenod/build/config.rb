@@ -3,8 +3,10 @@
 module Klenod
   module Build
     Config =
-      Data.define(:source_dir, :entrypoints, :output, :assets_dir, :plugins, :mode, :base_dir, :base) do
-        def initialize(source_dir: "src", entrypoints: [], output: "dist/klenod.bundle", assets_dir: nil, plugins: Context::DEFAULT_PLUGINS, mode: :development, base_dir: Dir.pwd, base: Runtime::AssetUrl::DEFAULT_BASE)
+      Data.define(:source_dir, :entrypoints, :output, :assets_dir, :plugins, :mode, :base_dir, :base, :asset_groups, :max_extra_bytes) do
+        # `asset_groups` turns on CSS chunks in a build. It is the groups
+        # themselves, or a callable that returns them for this config.
+        def initialize(source_dir: "src", entrypoints: [], output: "dist/klenod.bundle", assets_dir: nil, plugins: Context::DEFAULT_PLUGINS, mode: :development, base_dir: Dir.pwd, base: Runtime::AssetUrl::DEFAULT_BASE, asset_groups: nil, max_extra_bytes: AssetChunker::DEFAULT_MAX_EXTRA_BYTES)
           super(
             source_dir: source_dir,
             entrypoints: Array(entrypoints),
@@ -13,7 +15,9 @@ module Klenod
             plugins: plugins,
             mode: mode,
             base_dir: base_dir,
-            base: Runtime::AssetUrl.normalize(base)
+            base: Runtime::AssetUrl.normalize(base),
+            asset_groups: asset_groups,
+            max_extra_bytes: max_extra_bytes
           )
         end
 
@@ -29,6 +33,13 @@ module Klenod
             base: base,
             **overrides
           )
+        end
+
+        # The keyword arguments that make `Context#build` chunk as configured.
+        def chunk_options
+          groups = asset_groups.respond_to?(:call) ? asset_groups.call(self) : asset_groups
+
+          {asset_groups: groups, max_extra_bytes: max_extra_bytes}
         end
 
         def source_path
@@ -63,6 +74,8 @@ module Klenod
         @mode = :development
         @base_dir = base_dir
         @base = Runtime::AssetUrl::DEFAULT_BASE
+        @asset_groups = nil
+        @max_extra_bytes = AssetChunker::DEFAULT_MAX_EXTRA_BYTES
       end
 
       def source_dir(value = nil)
@@ -109,6 +122,20 @@ module Klenod
         @base = value
       end
 
+      # Turns on CSS chunks in a build. Takes the groups, or a block that
+      # receives the config and returns them.
+      def asset_groups(value = nil, &block)
+        return @asset_groups unless value || block
+
+        @asset_groups = block || value
+      end
+
+      def max_extra_bytes(value = nil)
+        return @max_extra_bytes unless value
+
+        @max_extra_bytes = value
+      end
+
       def config
         Config.new(
           source_dir: @source_dir,
@@ -118,7 +145,9 @@ module Klenod
           plugins: @plugins,
           mode: @mode,
           base_dir: @base_dir,
-          base: @base
+          base: @base,
+          asset_groups: @asset_groups,
+          max_extra_bytes: @max_extra_bytes
         )
       end
     end

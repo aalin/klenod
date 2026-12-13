@@ -41,9 +41,9 @@ module Klenod
             context = config.context(mode: :build)
             bundle =
               if @options[:executable]
-                context.build_executable(entrypoints: entrypoints, output: output, assets_dir: assets_dir)
+                context.build_executable(entrypoints: entrypoints, output: output, assets_dir: assets_dir, **config.chunk_options)
               else
-                context.build(entrypoints: entrypoints, output: output, assets_dir: assets_dir)
+                context.build(entrypoints: entrypoints, output: output, assets_dir: assets_dir, **config.chunk_options)
               end
           end
 

@@ -26,6 +26,23 @@
 
       `mode` is `:development`, the default, or `:build`. Any other value raises an error. `klenod build` always uses `:build`, in which plugins such as the CSS and JavaScript plugins minify their output. A script that calls `Klenod::Build::Context#build` itself should pass `mode: :build`.
 
+  %DocsSection{ title: "CSS Chunks" }
+    :markdown
+      `asset_groups` turns on [CSS chunks](/docs/assets) for `klenod build`. Give it one array of module IDs per page, or a block that receives the config and returns them. Leave it out to build without chunks. `max_extra_bytes` limits the CSS a page may download without importing it, and defaults to 1024.
+
+      ```ruby
+      router = Klenod::Build::Plugins::RouterPlugin.new(pages_dir: "routes")
+
+      plugins [router, Klenod::Build::Plugins::RubyPlugin.new, Klenod::Build::Plugins::CSSPlugin.new]
+
+      asset_groups do |config|
+        router.asset_groups(source_dir: config.source_path, prefix: ["app:/root.haml"])
+      end
+      max_extra_bytes 1024
+      ```
+
+      A script that builds from a `Klenod::Build::Config` passes the same settings with `context.build(..., **config.chunk_options)`.
+
   %DocsSection{ title: "Plugin Order" }
     :markdown
       Plugins run in order for resolving, loading, transforming, and import value hooks. Put special-purpose plugins before broad ones when they need first chance at a specifier.

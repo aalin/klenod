@@ -2205,8 +2205,8 @@ class Klenod::ExampleTest < Minitest::Test
 
     Dir.mktmpdir do |dir|
       output = "#{dir}/klenod.bundle"
-      groups = Example::WebConfig.asset_groups(config)
-      config.context.build(entrypoints: config.entrypoints, output: output, assets_dir: "#{dir}/public", asset_groups: groups)
+      groups = config.chunk_options.fetch(:asset_groups)
+      config.context.build(entrypoints: config.entrypoints, output: output, assets_dir: "#{dir}/public", **config.chunk_options)
       loaded = Klenod::Runtime.load_bundle(output, source_root: "/app/src")
       page = loaded.exports(config.entrypoints.fetch(0))
       status, _headers, body = with_env("RACK_ENV" => "production") { page.call(request("/docs"), loaded) }

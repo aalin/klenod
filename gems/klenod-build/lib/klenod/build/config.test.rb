@@ -41,6 +41,35 @@ class Klenod::Build::Config::Test < Minitest::Test
     end
   end
 
+  def test_chunking_is_off_by_default
+    config = Klenod::Build::Config.new
+
+    assert_equal({asset_groups: nil, max_extra_bytes: 1024}, config.chunk_options)
+  end
+
+  def test_config_file_turns_on_chunking_with_groups_or_a_block
+    Dir.mktmpdir do |dir|
+      File.write("#{dir}/groups.rb", "asset_groups [[\"layout.rb\", \"home.rb\"]]\n")
+      File.write(
+        "#{dir}/block.rb",
+        <<~RUBY
+          source_dir "app"
+          max_extra_bytes 0
+          asset_groups { |config| [[config.source_dir, "home.rb"]] }
+        RUBY
+      )
+
+      assert_equal(
+        {asset_groups: [["layout.rb", "home.rb"]], max_extra_bytes: 1024},
+        Klenod::Build::ConfigLoader.load("#{dir}/groups.rb").chunk_options
+      )
+      assert_equal(
+        {asset_groups: [["app", "home.rb"]], max_extra_bytes: 0},
+        Klenod::Build::ConfigLoader.load("#{dir}/block.rb").chunk_options
+      )
+    end
+  end
+
   def test_finds_nearest_config_file
     Dir.mktmpdir do |dir|
       nested = "#{dir}/app/pages"

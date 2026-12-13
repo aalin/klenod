@@ -282,6 +282,13 @@ context.build(
 )
 ```
 
+`max_extra_bytes:` limits the CSS a page may download without importing it. It defaults to 1024 minified bytes per page, and `0` joins only stylesheets that the same pages load. For `klenod build`, set both in `klenod.config.rb`:
+
+```ruby
+asset_groups { |config| router.asset_groups(source_dir: config.source_path, prefix: ["app:/root.haml"]) }
+max_extra_bytes 1024
+```
+
 Import query parameters configure one import. They do not change the logical name.
 
 ```ruby
