@@ -763,6 +763,24 @@ class Klenod::Runtime::Mod::Test < Minitest::Test
     assert_equal([0, 1], bundle.asset_references_for_module(["styles/layout.css", "entry.rb"], type: :css, recursive: false).map(&:index))
   end
 
+  def test_bundle_assets_for_module_keeps_bundle_order_across_module_names
+    id = "app:/entry.rb"
+    assets =
+      ["entry.rb", id, "other.rb", "entry.rb"].each_with_index.to_h do |logical_name, index|
+        path = "/#{index}.css"
+        [path, Klenod::Runtime::AssetSpec.new(logical_name, index.to_s, path, "text/css", {type: :css})]
+      end
+    spec = Klenod::Runtime::ModuleSpec.new(id, "entry.rb", "", {}, nil, 0, Klenod::Runtime::Mod.constant_name_for(id))
+    bundle = Klenod::Runtime::Bundle.new({"entry" => id}, {id => spec}, assets)
+
+    [bundle, Marshal.load(Marshal.dump(bundle))].each do |subject|
+      assert_equal(
+        ["/0.css", "/1.css", "/3.css"],
+        subject.assets_for_module("entry", type: :css).map(&:output_path)
+      )
+    end
+  end
+
   def test_bundle_assets_for_module_finds_assets_named_for_virtual_module_ids
     virtual_id = "virtual:klenod/google_fonts/source_sans.rb?url=source-sans"
     google_css_asset =

@@ -53,6 +53,7 @@ module Klenod
         @base = AssetUrl.normalize(base)
         @asset_origin = AssetUrl.origin(@base)
         @assets = bind_asset_urls(assets)
+        @assets_by_logical_name = @assets.values.group_by(&:logical_name)
         @namespace = namespace
         @mods = {}
       end
@@ -180,6 +181,7 @@ module Klenod
         @base = AssetUrl.normalize(base)
         @asset_origin = AssetUrl.origin(@base)
         @assets = bind_asset_urls(assets)
+        @assets_by_logical_name = @assets.values.group_by(&:logical_name)
         @namespace = namespace || Module.new
         @mods = {}
       end
@@ -218,7 +220,14 @@ module Klenod
 
       def assets_for_runtime_module(module_id)
         module_spec = @modules.fetch(module_id)
-        logical_names = [module_spec.id, module_spec.source_path].uniq
+        by_id = @assets_by_logical_name[module_spec.id]
+        return by_id || [] if module_spec.source_path == module_spec.id
+
+        by_source_path = @assets_by_logical_name[module_spec.source_path]
+        return by_id || by_source_path || [] unless by_id && by_source_path
+
+        # Assets under both names keep the order they have in the bundle.
+        logical_names = [module_spec.id, module_spec.source_path]
         @assets.values.select { |asset| logical_names.include?(asset.logical_name) }
       end
 
