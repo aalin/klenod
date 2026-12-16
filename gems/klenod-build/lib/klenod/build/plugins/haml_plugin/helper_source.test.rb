@@ -20,6 +20,17 @@ class Klenod::Build::Plugins::HamlPlugin::HelperSourceTest < Klenod::Build::Plug
     assert_equal({data_role: "admin", aria_label: "Name"}, props)
   end
 
+  def test_generated_haml_helper_normalizes_prop_keys
+    namespace = Module.new
+    namespace.module_eval(Klenod::Build::Plugins::HamlPlugin.new.send(:haml_helper_source))
+    helper = namespace.const_get(:Default)
+
+    assert_equal(:on_click, helper.normalize_prop_key(:on_click))
+    assert_equal(:aria_label, helper.normalize_prop_key(:"aria-label"))
+    assert_equal(:title, helper.normalize_prop_key("title"))
+    assert_equal(:data_role, helper.normalize_prop_key("data-role"))
+  end
+
   def test_haml_helper_keeps_component_prop_merging_behavior
     component_class = Class.new
     class_names =

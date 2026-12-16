@@ -61,6 +61,10 @@ module Klenod
                 end
 
                 def self.normalize_prop_key(key)
+                  # Nearly every key is a symbol that is fine as it is, and this runs
+                  # for every prop of every element in every render.
+                  return key if key.is_a?(Symbol) && !key.name.include?("-")
+
                   key.to_s.tr("-", "_").to_sym
                 end
 
